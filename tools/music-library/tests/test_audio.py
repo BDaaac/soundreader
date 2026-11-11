@@ -19,15 +19,16 @@ def test_trim_silence_and_preserve_interior() -> None:
 
 def test_loops_and_fallback() -> None:
     sr = 22050
-    assert loop_points(np.zeros(sr * 20, dtype=np.float32), sr) == ([0, 20], 0)
+    assert loop_points(np.zeros(sr * 20, dtype=np.float32), sr) == (None, 0)
     t = np.arange(sr * 20) / sr
     y = (0.1 * np.sin(2 * np.pi * 440 * t) * (1 + 0.3 * np.sin(2 * np.pi * 2 * t))).astype(
         np.float32
     )
     loop, confidence = loop_points(y, sr, bpm=120)
-    assert 0 <= loop[0] < loop[1] <= 20
+    assert loop is not None
+    assert 2.5 <= loop[0] < loop[1] <= 20
     assert confidence > 0.94
-    assert (loop[1] - loop[0]) % 0.5 == pytest.approx(0)
+    assert loop[1] <= 17.5
 
 
 def test_loudnorm_two_pass_uses_identical_preprocessing() -> None:

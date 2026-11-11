@@ -28,11 +28,17 @@ def export_library(store: Store, root: Path) -> dict[str, Any]:
         if not track.get("processed"):
             raise ValueError(f"Approved track {track['id']} must be processed first")
         processed = track["processed"]
+        if processed.get("version") != "process-v2":
+            raise ValueError(f"Reprocess {track['id']} for corrected loop/intro semantics")
+        if processed.get("true_peak_dbtp", 0) > -2:
+            raise ValueError(f"Reprocess {track['id']}: encoded true peak exceeds -2 dBTP")
         source = Path(processed["path"])
         if not source.exists() or digest(source) != processed["output_hash"]:
             raise ValueError(f"Processed file missing or changed: {track['id']}")
         relative = f"{track['kind']}/{track['id']}.opus"
-        data = {key: processed[key] for key in ("duration", "loop", "loudness_lufs")}
+        data = {
+            key: processed[key] for key in ("duration", "loop", "loop_confidence", "loudness_lufs")
+        }
         data.update(id=track["id"], path=relative, reviewed=True, rating=track["rating"])
         data.update(track["tags"])
         if track["kind"] == "bgm":
@@ -50,8 +56,22 @@ def export_library(store: Store, root: Path) -> dict[str, Any]:
                 bpm=evidence.get("bpm", 0),
                 mode=evidence.get("mode", "major"),
                 intro_skip=processed["intro_skip"],
-                tag_confidence=track.get("proposal", {}).get("confidence", 0),
-                tag_sources=track.get("proposal", {}).get("sources", []),
+                tag_confidence=(
+                    1.0
+                    if track.get("human_edited") and not track.get("simulated_review")
+                    else track.get("proposal", {}).get("confidence", 0)
+                ),
+                tag_sources=[
+                    name
+                    for name, layer in track.get("proposals", {})
+                    .get("normal", {})
+                    .get("layers", {})
+                    .items()
+                    if any(
+                        layer.get("tags", {}).get(field) == value
+                        for field, value in track["tags"].items()
+                    )
+                ],
             )
         libraries[track["kind"]].append(data)
         copies.append((source, root / relative))

@@ -39,7 +39,9 @@ def test_real_ffmpeg_approved_export(tmp_path: Path, kind: str) -> None:
     store = Store(tmp_path / "state")
     ingest(store, source, kind)
     track = store.tracks()[0]
-    preview = TestClient(create_app(store.root)).get("/audio/" + track["id"])
+    preview = TestClient(create_app(store.root), base_url="http://127.0.0.1").get(
+        "/audio/" + track["id"]
+    )
     assert preview.status_code == 200
     preview_file = tmp_path / "preview.opus"
     preview_file.write_bytes(preview.content)
@@ -70,7 +72,8 @@ def test_real_ffmpeg_approved_export(tmp_path: Path, kind: str) -> None:
     target = -21 if kind == "bgm" else -30
     assert abs(library[0]["loudness_lufs"] - target) < 1
     if kind == "bgm":
-        assert 0.9 <= library[0]["intro_skip"] <= 1.1
+        assert library[0]["intro_skip"] == 0
+        assert 0.9 <= store.get(track["id"])["processed"]["source_trim_start"] <= 1.1
     assert (tmp_path / "out" / library[0]["path"]).exists()
     assert export_library(store, tmp_path / "out")[kind] == 1
     review_track(store, track["id"], -1)

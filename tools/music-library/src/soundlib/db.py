@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,15 +34,59 @@ class Store:
     def close(self) -> None:
         self.connection.close()
 
-    def tracks(self, kind: str | None = None) -> list[dict[str, Any]]:
+    def tracks(
+        self, kind: str | None = None, include_superseded: bool = False
+    ) -> list[dict[str, Any]]:
         query = "SELECT data FROM tracks"
         args: tuple[str, ...] = ()
         if kind:
             query += " WHERE kind=?"
             args = (kind,)
-        return [
+        rows = [
             json.loads(row[0]) for row in self.connection.execute(query + " ORDER BY hash", args)
         ]
+        return rows if include_superseded else [t for t in rows if not t.get("superseded_by")]
+
+    def update(self, track_id: str, change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+        """Serialize a short read/modify/write, with fresh state under the write lock."""
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            track = self.get(track_id)
+            change(track)
+            self.connection.execute(
+                "UPDATE tracks SET data=? WHERE hash=? AND kind=?",
+                (json.dumps(track, allow_nan=False), track["hash"], track["kind"]),
+            )
+            self.connection.commit()
+            return track
+        except BaseException:
+            self.connection.rollback()
+            raise
+
+    def insert(self, track: dict[str, Any]) -> bool:
+        with self.connection:
+            cursor = self.connection.execute(
+                "INSERT OR IGNORE INTO tracks VALUES (?,?,?)",
+                (track["hash"], track["kind"], json.dumps(track, allow_nan=False)),
+            )
+        return cursor.rowcount == 1
+
+    def reserve_request(self, limit: int = 118) -> int:
+        """Durable cap counts attempted Gemini requests, including failures, before sending."""
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            count = int(self.cached("gemini_requests") or 0)
+            if count >= limit:
+                raise ValueError(f"Gemini request budget exhausted ({limit}); no request sent")
+            self.connection.execute(
+                "INSERT OR REPLACE INTO cache VALUES (?,?)",
+                ("gemini_requests", json.dumps(count + 1)),
+            )
+            self.connection.commit()
+            return count + 1
+        except BaseException:
+            self.connection.rollback()
+            raise
 
     def save(self, track: dict[str, Any]) -> None:
         with self.connection:
@@ -62,7 +107,7 @@ class Store:
             )
 
     def get(self, track_id: str) -> dict[str, Any]:
-        for track in self.tracks():
+        for track in self.tracks(include_superseded=True):
             if track["id"] == track_id:
                 return track
         raise KeyError(track_id)

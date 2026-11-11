@@ -23,19 +23,28 @@ def review_track(
 ) -> dict[str, Any]:
     if type(rating) is not int or rating not in (-1, 0, 1):
         raise ValueError("Rating must be -1, 0 or 1")
-    track = store.get(track_id)
-    validated = validate_tags(tags if tags is not None else track.get("tags", {}), track["kind"])
-    track.update(tags=validated, reviewed=True, rating=rating, simulated_review=simulated)
-    store.save(track)
-    return track
+
+    def change(track: dict[str, Any]) -> None:
+        if track.get("superseded_by"):
+            raise ValueError("Source superseded; review its replacement")
+        validated = validate_tags(
+            tags if tags is not None else track.get("tags", {}), track["kind"]
+        )
+        track.update(
+            tags=validated,
+            reviewed=True,
+            rating=rating,
+            simulated_review=simulated,
+            human_edited=validated != track.get("proposal", {}).get("tags", {}),
+        )
+
+    return store.update(track_id, change)
 
 
 def create_app(root: Path) -> FastAPI:
     app = FastAPI(title="SoundReader — отбор музыки", docs_url=None, redoc_url=None)
     token = secrets.token_urlsafe(32)
-    app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
-    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")
     async def protect(request: Request, call_next: Any) -> Any:

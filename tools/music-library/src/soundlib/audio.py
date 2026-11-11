@@ -37,18 +37,20 @@ def trim_bounds(y: Signal, sr: int, threshold_db: float = -50) -> tuple[float, f
     )
 
 
-def loop_points(y: Signal, sr: int, bpm: float = 0) -> tuple[list[float], float]:
+def loop_points(
+    y: Signal, sr: int, bpm: float = 0, fade: float = 2.5
+) -> tuple[list[float] | None, float]:
     """Compare normalized spectral context on beat or 0.5 s grids; conservative fallback."""
     duration = len(y) / sr
-    fallback = ([0.0, duration], 0.0)
+    fallback = (None, 0.0)
     if duration < 12 or float(np.max(np.abs(y), initial=0)) < 0.001:
         return fallback
     hop = 512
     chroma = librosa.feature.chroma_stft(y=y, sr=sr, hop_length=hop)
     rms = librosa.feature.rms(y=y, hop_length=hop)[0]
     grid = 60 / bpm if 40 <= bpm <= 240 else 0.5
-    starts = np.arange(2.5, min(duration * 0.35, 45), grid)
-    ends = np.arange(max(duration * 0.65, 10), duration - 2.5, grid)
+    starts = np.arange(np.ceil((fade + 0.1) / grid) * grid, min(duration * 0.35, 45), grid)
+    ends = np.arange(np.ceil(max(duration * 0.65, 10) / grid) * grid, duration - fade - 0.4, grid)
     best: tuple[float, float, float] = (0.0, 0.0, duration)
     width = max(1, int(0.3 * sr / hop))
     for start in starts:
@@ -90,9 +92,12 @@ def features(path: Path) -> dict[str, Any]:
     rms = float(np.sqrt(np.mean(y**2)))
     loudness = float(pyln.Meter(sr).integrated_loudness(y))
     starts = np.linspace(0, max(0, len(y) - 20 * sr), 3).astype(int)
-    sample = np.concatenate([y[s : s + 20 * sr] for s in starts])
-    tempo, _ = librosa.beat.beat_track(y=sample, sr=sr)
-    bpm = float(np.asarray(tempo).reshape(-1)[0])
+    windows = [y[s : s + 20 * sr] for s in starts]
+    sample = np.concatenate(windows)
+    tempos = [
+        float(np.asarray(librosa.beat.beat_track(y=w, sr=sr)[0]).reshape(-1)[0]) for w in windows
+    ]
+    bpm = float(np.median(tempos))
     chroma = librosa.feature.chroma_stft(y=sample, sr=sr).mean(axis=1)
     major = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
     minor = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])

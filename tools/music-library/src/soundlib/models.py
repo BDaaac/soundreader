@@ -70,14 +70,17 @@ class Playback(StrictModel):
     path: str
     loudness_lufs: float
     duration: float = Field(gt=0)
-    loop: tuple[float, float]
+    loop: tuple[float, float] | None
+    loop_confidence: Confidence = 0
     reviewed: bool
     rating: Literal[-1, 0, 1]
 
     @model_validator(mode="after")
     def valid_loop(self) -> "Playback":
-        if not 0 <= self.loop[0] < self.loop[1] <= self.duration:
+        if self.loop is not None and not 0 <= self.loop[0] < self.loop[1] <= self.duration:
             raise ValueError("Loop must lie inside processed audio duration")
+        if self.loop is not None and self.loop_confidence < 0.94:
+            raise ValueError("Non-null loop requires confidence >= 0.94")
         return self
 
 

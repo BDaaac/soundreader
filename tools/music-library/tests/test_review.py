@@ -23,7 +23,7 @@ def test_review_persists_and_protects_writes(tmp_path: Path) -> None:
             },
         }
     )
-    client = TestClient(create_app(tmp_path))
+    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
     page = client.get("/")
     assert page.status_code == 200
     assert 'lang="ru"' in page.text
