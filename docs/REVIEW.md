@@ -358,3 +358,73 @@ This table supersedes conflicting descriptions in the earlier Resolution table: 
 All temporary mutations were restored with `finally` cleanup and are not committed. Final normal checks: lint PASS; typecheck PASS; unit **70/70 in 12 files**; build PASS (45 precache entries, main JS 486.75 kB); development e2e **5/5**; production e2e **1/1**; format:check PASS; diff whitespace check PASS. No tests skipped.
 
 Live packet latency remains **unmeasured**: `.env`, `.env.local`, `GEMINI_API_KEY` and `VITE_GEMINI_API_KEY` are absent. Provider tests are mocked and do not claim real model quality or timing. A future authorized live test should measure sections per packet, total latency and partial-failure rate without recording book text or keys. The timeout scaling is a conservative policy, not a benchmark result.
+
+## Re-review 2
+
+Reviewer: Claude Code (Orca task `task_ebc052db008e`), 2026-11-11. This section covers fix commits `5d688b5`, `77ff190`, `7040f35`, `bc3777d` and `929c103`. Method, as in the previous round:
+
+- I read the diff and reran every check.
+- I reran my probes: Passivki with mocked Gemini, TXT layouts, packet partial-failure and timeout using the real `AnalysisQueue` on fake-indexeddb, slow decode, and B1 reverted in the browser e2e.
+- I mutation-tested each fix: temporarily reverted it, ran its test, then restored the file.
+
+The probes and mutants were not committed, and the working tree is clean.
+
+### Checks
+
+| Command                 | Result                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| `npm run lint`          | PASS                                                       |
+| `npm run typecheck`     | PASS                                                       |
+| `npm test`              | PASS: **70 tests, 12 files**                               |
+| `npm run build`         | PASS; precache 45 entries (1605.39 KiB); main JS 486.75 kB |
+| `npm run test:e2e`      | PASS: 5/5                                                  |
+| `npm run test:e2e:prod` | PASS: 1/1                                                  |
+| `npm run format:check`  | PASS                                                       |
+
+### Verdict per finding
+
+| Finding                     | Verdict                  | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1 (packet order)           | **Fixed**                | The rate-limit gate now sets a model-wide cooldown instead of stamping `due` on one job. Passivki probe after jumping to section 501: requests carried 6 (sections 0–5, chosen before the jump), then 3, 3 and 3 sections. Analyzed sections are **500–508 contiguous; 503 is no longer skipped**, and the next pending sections are 509, 510, 511. The 48 s gap before the third request is the TPM window, as expected. Mutant (stamp `due` again) killed by the N1 test. |
+| N2 (hard-wrapped TXT)       | **Fixed**                | Probe: 5 hard-wrapped paragraphs give 5. Mutant (always split on single newlines) killed. **But the new rule reopens M7 for a common layout (see R1).**                                                                                                                                                                                                                                                                                                                     |
+| M7 (single-newline TXT)     | **Partially fixed**      | A pure single-newline chapter, including one padded with blank lines at the start or end, splits correctly. A single-newline chapter containing **any interior blank line** collapses (see R1).                                                                                                                                                                                                                                                                             |
+| N3 (all-or-nothing packets) | **Fixed** (test gap, R2) | Per-section validation: my queue probe with sections 0–2 where 1 is invalid cached 0 and 2 immediately and retried 1 alone. The timeout scales to 90 s × sections. A failed packet is retried as single sections. Mutants killed: throw on one invalid section; fixed 90 s timeout. Mutant **survived**: removing the head-job `!job.retrySingle` guard (`queue.ts`, packet build).                                                                                         |
+| N4 (B1 e2e)                 | **Fixed**                | `music.spec.ts` now asserts 1 decode and 1 source start after a 3 s decode plus 4 s of extra ticks. With B1 reverted, the e2e **fails** (decode-count assertion). The slow-decode probe is covered by this test.                                                                                                                                                                                                                                                            |
+| N5 (motif history)          | **Fixed**                | A cue-compatible motif again overrides recent history. Mutant (history check reinstated) killed by music.test.                                                                                                                                                                                                                                                                                                                                                              |
+| N6 (any 400 pauses all)     | **Fixed**                | Only 401/403/404, or a 400 matching `API_KEY_INVALID`, pauses the queue. Another 400 splits the packet once; a single rejected section becomes `blocked` and the rest of the queue continues. Mutant (no split branch) killed by the N6 test.                                                                                                                                                                                                                               |
+| N7 (dev CSP regex)          | **Fixed**                | The regex is now multiline-aware. Mutant (old one-line regex) killed by `reader.spec.ts`, because the dev page keeps the production CSP.                                                                                                                                                                                                                                                                                                                                    |
+| Earlier fixed findings      | Still fixed              | B1, B2, M1–M6, M8 and the Minors: the full suite passes, and the round-1 mutants are still covered by the same tests, which are unchanged or extended.                                                                                                                                                                                                                                                                                                                      |
+
+### New issues
+
+**Major**
+
+1. **R1. Single-newline TXT with a blank line inside a chapter collapses again.** `src/core/text.ts:14-21`
+   - `paragraphs()` now splits on blank lines whenever the chapter contains **any** interior blank line.
+   - Many Russian TXT exports put one paragraph per line but leave blank lines around scene breaks, epigraphs or `* * *`.
+   - Probe:
+     - 20 one-line paragraphs with one blank line in the middle give **2 paragraphs**.
+     - With `\n\n* * *\n\n` in the middle, they give **3**.
+     - `splitTxt('Глава 1\n\n' + …)` gives a 3-paragraph chapter instead of 21.
+   - This is the original M7 failure: the scene map and scene-level music are lost, and the model sees a few giant paragraphs.
+   - **Fix:** split on blank lines into blocks, then decide **per block**. Inside a multi-line block, split on single newlines when most lines start with an indent or dash, or end in sentence punctuation. Join the lines when they are hard-wrapped (similar line lengths, no terminal punctuation). Add the mixed fixture next to the N2 and M7 fixtures.
+
+**Minor**
+
+2. **R2. The head-job `retrySingle` guard is untested.** Removing `&& !job.retrySingle` from the packet-build condition (`src/analysis/queue.ts`) passes all tests. Without the guard, a persistently invalid section at the head is always re-packed with fresh neighbours. Because `validationFailures` increments only for single-section requests, it would then retry every 60 s indefinitely, spending budget. Add a test where the invalid section is first and fresh sections follow it.
+3. **R3. A persistently timing-out section blocks the whole queue.** In my probe, with transport errors, the three-section packet failed. Section 0 was then retried alone on every backoff (four reservations in four attempts), while sections 1 and 2 were **never attempted**, because the model-wide cooldown holds everything behind the head job. At the 1 h backoff cap that is still up to about 20 requests a day. This is pre-existing backoff behaviour, but single-section retries now make it the steady state. After N single-section timeouts, mark the section `blocked` (like the content-400 path) and continue.
+4. **R4. A systematic non-key 400 blocks sections one at a time.** If every request returns 400 (for example the model rejects the response schema), each single-section attempt keeps its reservation and marks one section `blocked`. That uses up to 20 requests a day, and each section needs a manual «Проанализировать заново». Pause the queue after, for example, 3 consecutive single-section 400s.
+
+**Nit:** none new.
+
+### Free-tier budget (re-measured)
+
+- Default packets carry **3 Passivki sections**, about 68–95k input characters each.
+- TPM gating spaces the third request about 48 s after the second, which is correct.
+- At 20 RPD that is about **60 sections a day** in reading order, with no gaps. That is adequate for a day's reading.
+
+### Merge recommendation
+
+**Not ready.** One Major remains: R1, the reopened M7 for mixed TXT layouts. It affects TXT import only; EPUB/FB2 and the Passivki path are sound. After a targeted R1 fix with its fixture, the branch is **ready with minors**: R2 to R4 can follow. The other N1–N7 fixes, the forward-only packet queue and the music fixes are verified and guarded by tests that fail when the fix is reverted.
+
+**Counts:** N1, N3, N4, N5, N6 and N7 fixed. N2 fixed, but its rule reopened M7, which stays partially fixed. New issues: **0 Blocker, 1 Major, 3 Minor**.
