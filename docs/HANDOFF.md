@@ -1,5 +1,25 @@
 # SoundReader handoff
 
+## Second review remediation ? latest handoff (2026-11-11)
+
+Supersedes the earlier handoff sections below. All requested N1?N7 findings and the remaining M7 issue are fixed; the accepted original Minor 7 lazy-text deferral is unchanged. Full per-finding status and mutation evidence are in [REVIEW.md ? Re-review resolution](REVIEW.md#re-review-resolution-2026-11-11).
+
+| Commit                                       | Findings   | Result                                                                                                                                                                                                                     |
+| -------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `5d688b5`                                    | N1, N3, N6 | Model-wide quota gate preserves packet order; per-section validation keeps successes; failed sections retry singly; timeout/lease scale with packet size; content 400 blocks only persistently rejected singleton sections |
+| `77ff190`                                    | N2, M7     | Blank-separated hard-wrapped paragraphs preserved; padded single-newline chapters and headings stay distinct                                                                                                               |
+| `7040f35`                                    | N4, N5     | Compatible motifs override no-repeat; music browser test requires one decode/start after slow startup and catches reverted B1                                                                                              |
+| `bc3777d`                                    | N7         | Multiline dev CSP removal; production CSP retained and asserted                                                                                                                                                            |
+| Documentation commit containing this section | Reporting  | Updated resolution matrix, budget behavior and verification record                                                                                                                                                         |
+
+All seven checks rerun after final code changes: **lint PASS, typecheck PASS, test 70/70 (12 files), build PASS, test:e2e 5/5, test:e2e:prod 1/1, format:check PASS**. Build precaches 45 entries; main JS 486.75 kB. `git diff --check` also passes. Local mutation checks killed every relevant mutant: quota due, wrapped-TXT heuristic, single-newline parsing, all-or-nothing validation, fixed timeout, unsplit retries, motif history exclusion, blanket 400 pause, dev CSP regex, and the original B1 browser race (7 decodes versus expected 1). All source restored before final checks.
+
+Queue rows now optionally carry `retrySingle`; `status` can also be `blocked` for a singleton HTTP 400. These additions require no IndexedDB index migration. Enqueue preserves singleton retry mode and blocked state; explicit reanalysis resets them. Request timeout is 90 seconds per section and reload reservation lease is timeout plus 30 seconds. Retry delays start at completion rather than request start. Parseable packet output keeps every valid uniquely numbered section; malformed JSON retries the packet's sections singly. API-key-specific 400 and 401/403/404 still pause configuration and refund the local reservation; other failures retain reservations.
+
+No configured API key exists, so **no live latency measurement** was possible. Mock-based correctness and timeout-policy tests are not model-quality or latency evidence. This is the sole unperformed validation recommendation; the requested code fixes and all automated checks are complete. Existing streaming-loop timing and lazy-text memory limitations remain as documented previously.
+
+---
+
 ## Review remediation ? current handoff (2026-11-11)
 
 This section supersedes the earlier implementation checkpoints below. The independent review remains intact in [REVIEW.md](REVIEW.md); its new **Resolution** section contains a per-finding status table for all 26 findings, including the reason for the one partially rejected Minor proposal.
