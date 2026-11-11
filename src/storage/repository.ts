@@ -2,21 +2,101 @@ import Dexie, { type Table } from 'dexie';
 import type { Book, Chapter, Position } from '../core/model';
 
 export class Database extends Dexie {
-  books!: Table<Book,string>; chapters!:Table<Chapter,string>; positions!:Table<Position,string>;
-  settings!:Table<{key:string;value:unknown},string>;
-  analyses!:Table<{key:string;data:unknown;source:string;createdAt:number},string>;
-  scenes!:Table<{id:string;bookId:string;chapterId:string;data:unknown},string>;
-  feedback!:Table<{id?:number;bookId:string;sceneId:string;signal:string;timestamp:number},number>;
-  queue!:Table<{key:string;chapterId:string;bookId:string;priority:number;attempts:number;due:number;model:string;status:'pending'|'done';validationFailures:number},string>;
-  constructor(name='soundreader') { super(name); this.version(1).stores({books:'id,hash,importedAt',chapters:'id,bookId,[bookId+index]',positions:'bookId',settings:'key',analyses:'key',scenes:'id,bookId,chapterId',feedback:'++id,bookId',queue:'key,bookId,status,priority,due'}); }
+  books!: Table<Book, string>;
+  chapters!: Table<Chapter, string>;
+  positions!: Table<Position, string>;
+  settings!: Table<{ key: string; value: unknown }, string>;
+  analyses!: Table<
+    { key: string; data: unknown; source: string; createdAt: number },
+    string
+  >;
+  scenes!: Table<
+    { id: string; bookId: string; chapterId: string; data: unknown },
+    string
+  >;
+  feedback!: Table<
+    {
+      id?: number;
+      bookId: string;
+      sceneId: string;
+      signal: string;
+      timestamp: number;
+    },
+    number
+  >;
+  queue!: Table<
+    {
+      key: string;
+      chapterId: string;
+      bookId: string;
+      priority: number;
+      attempts: number;
+      due: number;
+      model: string;
+      status: 'pending' | 'done';
+      validationFailures: number;
+    },
+    string
+  >;
+  constructor(name = 'soundreader') {
+    super(name);
+    this.version(1).stores({
+      books: 'id,hash,importedAt',
+      chapters: 'id,bookId,[bookId+index]',
+      positions: 'bookId',
+      settings: 'key',
+      analyses: 'key',
+      scenes: 'id,bookId,chapterId',
+      feedback: '++id,bookId',
+      queue: 'key,bookId,status,priority,due',
+    });
+  }
 }
 export const db = new Database();
 export const repository = {
-  async writeBytes(id:string,file:File) { const root = await navigator.storage.getDirectory(); const dir = await root.getDirectoryHandle('books',{create:true}); const handle = await dir.getFileHandle(id,{create:true}); const writer = await handle.createWritable(); try { await writer.write(file); await writer.close(); } catch(e) { await writer.abort(); throw e; } },
-  async readBytes(book:Book) { const root = await navigator.storage.getDirectory(); const dir = await root.getDirectoryHandle('books'); const file = await (await dir.getFileHandle(book.id)).getFile(); return new File([file],book.fileName); },
-  async removeBytes(id:string) { const root = await navigator.storage.getDirectory(); const dir = await root.getDirectoryHandle('books',{create:true}); await dir.removeEntry(id).catch(()=>{}); },
-  async import(book:Book, chapters:Chapter[], file:File) { await this.writeBytes(book.id,file); try { await db.transaction('rw',db.books,db.chapters,async()=>{await db.books.add(book);await db.chapters.bulkAdd(chapters);}); } catch(e) {await this.removeBytes(book.id);throw e;} },
-  async setting<T>(key:string,fallback:T):Promise<T> { return (await db.settings.get(key))?.value as T ?? fallback; },
-  async setSetting(key:string,value:unknown) { await db.settings.put({key,value}); },
-  async savePosition(position:Position) { await db.positions.put(position); },
+  async writeBytes(id: string, file: File) {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('books', { create: true });
+    const handle = await dir.getFileHandle(id, { create: true });
+    const writer = await handle.createWritable();
+    try {
+      await writer.write(file);
+      await writer.close();
+    } catch (e) {
+      await writer.abort();
+      throw e;
+    }
+  },
+  async readBytes(book: Book) {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('books');
+    const file = await (await dir.getFileHandle(book.id)).getFile();
+    return new File([file], book.fileName);
+  },
+  async removeBytes(id: string) {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('books', { create: true });
+    await dir.removeEntry(id).catch(() => {});
+  },
+  async import(book: Book, chapters: Chapter[], file: File) {
+    await this.writeBytes(book.id, file);
+    try {
+      await db.transaction('rw', db.books, db.chapters, async () => {
+        await db.books.add(book);
+        await db.chapters.bulkAdd(chapters);
+      });
+    } catch (e) {
+      await this.removeBytes(book.id);
+      throw e;
+    }
+  },
+  async setting<T>(key: string, fallback: T): Promise<T> {
+    return ((await db.settings.get(key))?.value as T) ?? fallback;
+  },
+  async setSetting(key: string, value: unknown) {
+    await db.settings.put({ key, value });
+  },
+  async savePosition(position: Position) {
+    await db.positions.put(position);
+  },
 };
