@@ -218,6 +218,11 @@ in `.pytest_tmp` because the host's shared pytest temp directory denied access.
 All runtime audio, vectors, DB, caches and keys are ignored. Only code, schemas and aggregate
 evaluation/processing reports belong in git. See [SKILLS_REPORT.md](SKILLS_REPORT.md).
 
+Final checks: **16 tests passed**; Ruff check and format check clean (23 Python files);
+mypy clean (15 source/script files). Coverage diagnostic: 71% before the final two-line
+rating validation; CLAP/CLI end-to-end runs are measured separately. Full command/results
+and resolved environment issues are in [the handoff](../../docs/HANDOFF-music-library.md).
+
 Next: human audition and correction; supply a Gemini key if desired and rerun blind evaluation;
 collect independent labels for setting/intensity/vocals; review ambiguous alchemy→awe mapping;
 validate review UI visually and benchmark actual throughput. Add more held-out music before
