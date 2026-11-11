@@ -62,7 +62,7 @@ export function ReadingSettings({
               change({ ...value, theme: key as ReadingPreferences['theme'] })
             }
           >
-            <span>Аа</span>
+            <span aria-hidden="true">Аа</span>
             {name}
           </button>
         ))}

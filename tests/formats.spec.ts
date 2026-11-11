@@ -23,7 +23,7 @@ test('TXT paginates a long paragraph and restores a character offset', async ({
   await page.getByRole('button', { name: 'Предыдущая страница' }).click();
   await expect(page.getByTestId('position')).toHaveText(initial!);
   await openPanel(page, 'Оформление');
-  await page.getByRole('button', { name: 'Аа Ночь', exact: true }).click();
+  await page.getByRole('button', { name: 'Ночь', exact: true }).click();
   await expect(page.locator('.reading')).toHaveClass(/theme-dark/);
 });
 test('FB2 opens with two chapters and navigates through foliate', async ({

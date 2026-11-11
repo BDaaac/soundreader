@@ -8,7 +8,6 @@ import {
   MoreVertical,
   Plus,
   Search,
-  Settings2,
   Trash2,
 } from 'lucide-react';
 import type { Book } from '../core/model';
@@ -34,6 +33,7 @@ export function Library({
   const [tab, setTab] = useState('all');
   const [list, setList] = useState(false);
   const [sort, setSort] = useState(false);
+  const [menu, setMenu] = useState<'sort' | 'app'>();
   const [selected, setSelected] = useState<Book>();
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
@@ -116,17 +116,17 @@ export function Library({
         </button>
         <button
           className="icon-button"
-          aria-label={sort ? 'Сортировать по дате' : 'Сортировать по названию'}
-          onClick={() => setSort(!sort)}
+          aria-label="Сортировка книг"
+          onClick={() => setMenu('sort')}
         >
           <ArrowDownWideNarrow aria-hidden="true" />
         </button>
         <button
           className="icon-button"
-          aria-label="Настройки"
-          onClick={settings}
+          aria-label="Меню библиотеки"
+          onClick={() => setMenu('app')}
         >
-          <Settings2 aria-hidden="true" />
+          <MoreVertical aria-hidden="true" />
         </button>
       </header>
       {search && (
@@ -253,6 +253,39 @@ export function Library({
           }}
         />
       </label>
+      {menu && (
+        <Sheet
+          title={menu === 'sort' ? 'Сортировка книг' : 'Меню библиотеки'}
+          close={() => setMenu(undefined)}
+        >
+          <div className="menu-actions">
+            {menu === 'sort' ? (
+              [false, true].map((value) => (
+                <button
+                  key={String(value)}
+                  aria-pressed={sort === value}
+                  onClick={() => {
+                    setSort(value);
+                    setMenu(undefined);
+                  }}
+                >
+                  {sort === value ? '✓ ' : ''}
+                  {value ? 'По названию' : 'Сначала новые'}
+                </button>
+              ))
+            ) : (
+              <button
+                onClick={() => {
+                  setMenu(undefined);
+                  settings();
+                }}
+              >
+                Настройки
+              </button>
+            )}
+          </div>
+        </Sheet>
+      )}
       {selected && (
         <Sheet title="О книге" close={() => setSelected(undefined)}>
           <div className="book-details">

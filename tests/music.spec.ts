@@ -170,6 +170,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
       return original.call(this, when, offset, duration);
     };
   }, tone());
+  await page.getByRole('button', { name: 'Меню библиотеки' }).click();
   await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await page.getByLabel('API-ключ Gemini').fill('fixture-key');
   await page.getByLabel('Анализировать главы в фоне').check();

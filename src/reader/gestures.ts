@@ -1,85 +1,103 @@
-/** Forward gestures from EPUB's isolated document without blocking selection or links. */
+/** One owner for touch paging on the host and isolated EPUB documents. */
 export function bindReadingGestures(
   surface: Document | HTMLElement,
   host: HTMLElement,
 ) {
-  let start: { x: number; y: number; time: number } | undefined;
-  let touchStart: { x: number; y: number } | undefined;
+  type Point = { x: number; y: number; time: number };
+  let start: Point | undefined;
+  let mouse: Point | undefined;
+  const doc = (
+    surface.nodeType === 9 ? surface : surface.ownerDocument
+  ) as Document;
+  const interactive = (target: EventTarget | null) =>
+    (target as Element)?.closest?.('a,button,input,select,textarea');
+  const point = (p: { clientX: number; clientY: number }): Point => ({
+    x: p.clientX,
+    y: p.clientY,
+    time: Date.now(),
+  });
+  const finish = (first: Point, last: Point) => {
+    if (doc.getSelection()?.toString()) return;
+    const dx = last.x - first.x,
+      dy = last.y - first.y;
+    let action: string;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy))
+      action = dx < 0 ? 'next' : 'prev';
+    else {
+      if (
+        Math.abs(dx) > 12 ||
+        Math.abs(dy) > 12 ||
+        last.time - first.time > 500
+      )
+        return;
+      const frameLeft =
+        surface.nodeType === 9
+          ? (doc.defaultView?.frameElement?.getBoundingClientRect().left ?? 0)
+          : 0;
+      const x = last.x + frameLeft - host.getBoundingClientRect().left;
+      action =
+        x < host.clientWidth * 0.24
+          ? 'prev'
+          : x > host.clientWidth * 0.76
+            ? 'next'
+            : 'chrome';
+    }
+    host.dispatchEvent(new CustomEvent('reading-gesture', { detail: action }));
+  };
   const touchDown = (event: Event) => {
-    const touch = (event as TouchEvent).changedTouches[0];
-    if (touch) touchStart = { x: touch.clientX, y: touch.clientY };
+    const e = event as TouchEvent;
+    start =
+      e.touches.length === 1 && !interactive(e.target)
+        ? point(e.touches[0])
+        : undefined;
+    // Block Foliate's velocity/snap state, but keep native selection and pinch zoom.
+    e.stopImmediatePropagation();
+  };
+  const touchMove = (event: Event) => {
+    const e = event as TouchEvent;
+    if (e.touches.length !== 1) start = undefined;
+    if (start && Math.abs(e.touches[0].clientX - start.x) > 12)
+      e.preventDefault();
+    e.stopImmediatePropagation();
   };
   const touchEnd = (event: Event) => {
-    const touch = (event as TouchEvent).changedTouches[0];
-    // Foliate snaps on every touchend. For taps that races our page turn,
-    // especially with animation enabled; leave only real swipes to its pager.
-    if (
-      surface.nodeType === 9 &&
-      touchStart &&
-      touch &&
-      Math.abs(touch.clientX - touchStart.x) < 12 &&
-      Math.abs(touch.clientY - touchStart.y) < 12
-    )
-      event.stopImmediatePropagation();
-    touchStart = undefined;
+    const e = event as TouchEvent;
+    const first = start;
+    start = undefined;
+    e.stopImmediatePropagation();
+    if (first && e.changedTouches[0]) {
+      if (Date.now() - first.time < 500) e.preventDefault();
+      finish(first, point(e.changedTouches[0]));
+    }
+  };
+  const cancel = () => {
+    start = undefined;
+    mouse = undefined;
   };
   const down = (event: Event) => {
     const e = event as PointerEvent;
-    if (
-      e.button !== 0 ||
-      (e.target as Element).closest('a,button,input,select,textarea')
-    )
+    if (e.pointerType === 'touch' || e.button !== 0 || interactive(e.target))
       return;
-    start = { x: e.clientX, y: e.clientY, time: Date.now() };
+    mouse = point(e);
   };
   const up = (event: Event) => {
     const e = event as PointerEvent;
-    const first = start;
-    start = undefined;
-    const isDoc = surface.nodeType === 9;
-    const doc = (isDoc ? surface : surface.ownerDocument) as Document;
-    if (
-      !first ||
-      doc.getSelection()?.toString() ||
-      Date.now() - first.time > 500
-    )
-      return;
-    const dx = e.clientX - first.x,
-      dy = e.clientY - first.y;
-    if (isDoc && touchStart && e.pointerType === 'touch' && Math.abs(dx) > 48)
-      return;
-    if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) return;
-    const width = host.clientWidth;
-    const frameLeft = isDoc
-      ? (doc.defaultView?.frameElement?.getBoundingClientRect().left ?? 0)
-      : 0;
-    const x = e.clientX + frameLeft - host.getBoundingClientRect().left;
-    const action =
-      Math.abs(dx) > 48
-        ? dx < 0
-          ? 'next'
-          : 'prev'
-        : x < width * 0.24
-          ? 'prev'
-          : x > width * 0.76
-            ? 'next'
-            : 'chrome';
-    host.dispatchEvent(new CustomEvent('reading-gesture', { detail: action }));
+    const first = mouse;
+    mouse = undefined;
+    if (e.pointerType !== 'touch' && first) finish(first, point(e));
   };
-  surface.addEventListener('pointerdown', down);
-  surface.addEventListener('pointerup', up);
-  surface.addEventListener('touchstart', touchDown, {
-    capture: true,
-    passive: true,
-  });
-  surface.addEventListener('touchend', touchEnd, {
-    capture: true,
-    passive: true,
-  });
+  const handlers = {
+    touchstart: touchDown,
+    touchmove: touchMove,
+    touchend: touchEnd,
+    touchcancel: cancel,
+    pointerdown: down,
+    pointerup: up,
+  };
+  for (const [name, handler] of Object.entries(handlers))
+    surface.addEventListener(name, handler, { capture: true, passive: false });
   return () => {
-    surface.removeEventListener('pointerdown', down);
-    surface.removeEventListener('pointerup', up);
-    surface.removeEventListener('touchstart', touchDown, true);
-    surface.removeEventListener('touchend', touchEnd, true);
+    for (const [name, handler] of Object.entries(handlers))
+      surface.removeEventListener(name, handler, true);
   };
 }

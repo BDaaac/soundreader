@@ -38,9 +38,13 @@ export function Sheet({
       aria-label={title}
       onCancel={close}
       onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
         if (
           e.target === e.currentTarget &&
-          e.clientX < e.currentTarget.getBoundingClientRect().left
+          (e.clientX < rect.left ||
+            e.clientX > rect.right ||
+            e.clientY < rect.top ||
+            e.clientY > rect.bottom)
         )
           close();
       }}

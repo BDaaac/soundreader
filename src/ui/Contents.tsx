@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import type { Chapter } from '../core/model';
 export function Contents({
   chapters,
@@ -12,8 +12,12 @@ export function Contents({
   const ref = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [top, setTop] = useState(0);
-  const rows = chapters.filter((c) =>
-    c.title.toLocaleLowerCase('ru').includes(query.toLocaleLowerCase('ru')),
+  const rows = useMemo(
+    () =>
+      chapters.filter((c) =>
+        c.title.toLocaleLowerCase('ru').includes(query.toLocaleLowerCase('ru')),
+      ),
+    [chapters, query],
   );
   const rowHeight = 60;
   useEffect(() => {
@@ -68,7 +72,6 @@ export function Contents({
               }}
               onClick={() => jump(c.index)}
             >
-              <span>{c.index + 1}</span>
               <strong>{c.title}</strong>
             </button>
           ))}

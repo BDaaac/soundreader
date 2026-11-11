@@ -48,6 +48,12 @@ const colors: Record<Theme, [string, string]> = {
 };
 export class FoliateReader implements ReaderView {
   private lastStyle = '';
+  private motion = matchMedia('(prefers-reduced-motion: reduce)');
+  private updateMotion = () =>
+    this.view?.renderer.toggleAttribute('animated', !this.motion.matches);
+  constructor() {
+    this.motion.addEventListener('change', this.updateMotion);
+  }
   private jumping = false;
   private view?: FoliateElement;
   private urls: string[] = [];
@@ -248,6 +254,7 @@ export class FoliateReader implements ReaderView {
   }
   destroy() {
     this.disposed = true;
+    this.motion.removeEventListener('change', this.updateMotion);
     this.view?.close();
     this.view?.remove();
     this.urls.forEach(URL.revokeObjectURL);

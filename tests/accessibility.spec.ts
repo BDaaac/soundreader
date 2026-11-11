@@ -14,9 +14,7 @@ test('four themes meet AA token contrast and reading controls have 44 px targets
   });
   await openPanel(page, 'Оформление');
   for (const theme of ['День', 'Сепия', 'Ночь', 'Чёрная']) {
-    await page
-      .getByRole('button', { name: `Аа ${theme}`, exact: true })
-      .click();
+    await page.getByRole('button', { name: `${theme}`, exact: true }).click();
     const ratios = await page.locator('.app').evaluate((e) => {
       const style = getComputedStyle(e);
       const luminance = (hex: string) => {

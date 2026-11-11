@@ -1,3 +1,4 @@
+import { touchSwipe } from './touch';
 import { test, expect, devices } from '@playwright/test';
 import { fixtureEpub } from './fixture';
 import { openPanel } from './mobile-helpers';
@@ -38,9 +39,7 @@ for (const device of ['Pixel 7', 'iPhone 14'] as const) {
       await expect(page.locator('.reading-settings output').first()).toHaveText(
         '26',
       );
-      await page
-        .getByRole('button', { name: 'Аа Чёрная', exact: true })
-        .click();
+      await page.getByRole('button', { name: 'Чёрная', exact: true }).click();
       await expect(page.locator('.reading')).toHaveClass(/theme-black/);
       await page.getByRole('button', { name: 'Закрыть: Оформление' }).click();
       const frame = page.frames().find((f) => f.url().startsWith('blob:'))!;
@@ -64,37 +63,14 @@ for (const device of ['Pixel 7', 'iPhone 14'] as const) {
       await page
         .getByRole('button', { name: 'Закрыть: Сцена и музыка' })
         .click();
-      // Pointer swipe from text (not a transparent overlay).
       const old = await page.getByTestId('position').textContent();
-      await page.mouse.move(view.width * 0.7, view.height * 0.5);
-      await page.mouse.down();
-      await page.mouse.move(view.width * 0.3, view.height * 0.5, { steps: 8 });
-      await page.mouse.up();
-      // Mouse dragging selects text by design; touch-style pointer events exercise the swipe handler.
-      const restoredFrame = page
-        .frames()
-        .find((f) => f.url().startsWith('blob:'))!;
-      await restoredFrame.locator('body').evaluate((e) => {
-        e.ownerDocument.getSelection()?.removeAllRanges();
-        e.dispatchEvent(
-          new PointerEvent('pointerdown', {
-            bubbles: true,
-            clientX: 280,
-            clientY: 300,
-            button: 0,
-            pointerType: 'touch',
-          }),
-        );
-        e.dispatchEvent(
-          new PointerEvent('pointerup', {
-            bubbles: true,
-            clientX: 100,
-            clientY: 300,
-            button: 0,
-            pointerType: 'touch',
-          }),
-        );
-      });
+      const cdp = await page.context().newCDPSession(page);
+      await touchSwipe(
+        cdp,
+        view.width * 0.75,
+        view.width * 0.25,
+        view.height * 0.5,
+      );
       await expect(page.getByTestId('position')).not.toHaveText(old!);
       expect(
         await page.evaluate(

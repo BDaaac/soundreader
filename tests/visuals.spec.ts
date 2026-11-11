@@ -62,7 +62,7 @@ for (const [device, viewport] of Object.entries({
       await shot('reader');
       await openPanel(page, 'Оформление');
       await expect(
-        page.getByRole('button', { name: `Аа ${label}`, exact: true }),
+        page.getByRole('button', { name: `${label}`, exact: true }),
       ).toHaveAttribute('aria-pressed', 'true');
       await shot('appearance');
       await page.getByRole('button', { name: 'Закрыть: Оформление' }).click();

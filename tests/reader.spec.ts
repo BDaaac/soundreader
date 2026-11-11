@@ -98,6 +98,7 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
     });
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Меню библиотеки' }).click();
   await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await page.getByLabel('API-ключ Gemini').fill('test-key-not-a-secret');
   await page.getByLabel('Анализировать главы в фоне').check();

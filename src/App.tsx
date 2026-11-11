@@ -12,6 +12,7 @@ import {
   type ReadingPreferences,
 } from './ui/preferences';
 import { startQueue } from './analysis/queue';
+import { cleanupMusicImports } from './ui/importMusic';
 import { consumeDialogHistory } from './ui/dialogHistory';
 export function App() {
   const books =
@@ -25,6 +26,9 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
   useEffect(startQueue, []);
   useEffect(() => {
+    void cleanupMusicImports().catch(() => {});
+  }, []);
+  useEffect(() => {
     void (async () => {
       const saved = await repository.setting<Partial<ReadingPreferences>>(
         'reader',
@@ -33,8 +37,14 @@ export function App() {
       setPrefs({ ...readingDefaults, ...saved });
       const last = await repository.setting('lastBook', '');
       if (last) {
-        setBook(await db.books.get(last));
-        history.replaceState({ reader: last }, '');
+        const restored = await db.books.get(last);
+        if (restored) {
+          setBook(restored);
+          if (!history.state?.reader) {
+            history.replaceState({}, '');
+            history.pushState({ reader: last }, '');
+          } else history.replaceState({ reader: last }, '');
+        }
       }
       setLoaded(true);
     })().catch(() => {
@@ -72,8 +82,9 @@ export function App() {
     void repository.setSetting('lastBook', b.id);
   };
   const home = () => {
-    consumeDialogHistory();
-    history.replaceState({}, '');
+    const modal = consumeDialogHistory();
+    if (history.state?.reader) history.go(modal ? -2 : -1);
+    else history.replaceState({}, '');
     setBook(undefined);
     setError('');
     void repository.setSetting('lastBook', '');

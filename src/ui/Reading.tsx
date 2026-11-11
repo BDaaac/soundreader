@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  useMemo,
-  useDeferredValue,
-} from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -30,6 +23,7 @@ import {
 import { bindReadingGestures } from '../reader/gestures';
 import { pageKey } from '../reader/keyboard';
 import { music } from '../music/controller';
+import { useBookSearch } from './useBookSearch';
 import { Contents } from './Contents';
 import { Sheet } from './Sheet';
 import { ScenePanel } from './ScenePanel';
@@ -61,23 +55,12 @@ export function Reading({
     'toc' | 'style' | 'search' | 'more' | 'scene' | undefined
   >();
   const [query, setQuery] = useState('');
-  const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase('ru'));
-  const results = useMemo(() => {
-    if (deferredQuery.length < 2) return [];
-    const found: { chapter: Chapter; excerpt?: string }[] = [];
-    for (const chapter of chapters) {
-      const excerpt = chapter.paragraphs.find((p) =>
-        p.toLocaleLowerCase('ru').includes(deferredQuery),
-      );
-      if (
-        excerpt ||
-        chapter.title.toLocaleLowerCase('ru').includes(deferredQuery)
-      )
-        found.push({ chapter, excerpt });
-      if (found.length === 60) break;
-    }
-    return found;
-  }, [chapters, deferredQuery]);
+  const { results, searching } = useBookSearch(
+    chapters,
+    query,
+    panel === 'search',
+  );
+  const [seek, setSeek] = useState<number>();
   const initialPrefs = useRef(prefs);
   const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
   const wakeStatus = useWakeLock(prefs.wake);
@@ -106,6 +89,24 @@ export function Reading({
       await reader.open(host.current!, book, cs, pos, (p) => {
         if (cancelled) return;
         setPosition(p);
+        if (
+          (p.fraction ?? 0) >= 0.995 ||
+          (p.chapter === cs.length - 1 &&
+            p.page !== undefined &&
+            p.pages !== undefined &&
+            p.page >= p.pages - 1)
+        )
+          void db.transaction('rw', db.settings, async () => {
+            const completed = await repository.setting<string[]>(
+              'completedBooks',
+              [],
+            );
+            if (!completed.includes(book.id))
+              await repository.setSetting('completedBooks', [
+                ...completed,
+                book.id,
+              ]);
+          });
         void repository
           .savePosition(p)
           .catch(() => onError('Не удалось сохранить место чтения.'));
@@ -145,10 +146,7 @@ export function Reading({
     const handle = (e: Event) => {
       const kind = (e as CustomEvent<string>).detail;
       if (kind === 'chrome') setChrome((v) => !v);
-      else
-        void adapter.current?.[kind as 'next' | 'prev']().catch(() =>
-          onError('Не удалось перелистнуть страницу.'),
-        );
+      else actionRef.current(kind as 'next' | 'prev');
     };
     node.addEventListener('reading-gesture', handle);
     const unbind = bindReadingGestures(node, node);
@@ -173,6 +171,8 @@ export function Reading({
       onError('Не удалось перелистнуть страницу.'),
     );
   };
+  const actionRef = useRef(action);
+  actionRef.current = action;
   const jump = (index: number) => {
     void adapter.current
       ?.goTo(index)
@@ -214,6 +214,8 @@ export function Reading({
       )}
       <button
         className="edge-control edge-prev"
+        tabIndex={-1}
+        onMouseDown={(e) => e.preventDefault()}
         disabled={!ready}
         aria-label="Предыдущая страница"
         onClick={() => action('prev')}
@@ -222,6 +224,8 @@ export function Reading({
       </button>
       <button
         className="edge-control edge-next"
+        tabIndex={-1}
+        onMouseDown={(e) => e.preventDefault()}
         disabled={!ready}
         aria-label="Следующая страница"
         onClick={() => action('next')}
@@ -266,16 +270,43 @@ export function Reading({
           </header>
           <footer className="reader-bottom">
             <div className="progress-caption">
-              <span>{current?.title}</span>
-              <strong>{percent}%</strong>
+              <span>
+                {seek === undefined ? current?.title : chapters[seek]?.title}
+              </span>
+              <strong>
+                {seek === undefined
+                  ? percent
+                  : Math.round((seek / Math.max(1, chapters.length - 1)) * 100)}
+                %
+              </strong>
             </div>
             <input
               aria-label="Положение в книге"
               type="range"
               min="0"
               max={Math.max(0, chapters.length - 1)}
-              value={position?.chapter ?? 0}
-              onChange={(e) => jump(Number(e.target.value))}
+              value={seek ?? position?.chapter ?? 0}
+              onChange={(e) => setSeek(Number(e.target.value))}
+              onPointerUp={(e) => {
+                jump(Number(e.currentTarget.value));
+                setSeek(undefined);
+              }}
+              onKeyUp={(e) => {
+                if (
+                  [
+                    'ArrowLeft',
+                    'ArrowRight',
+                    'Home',
+                    'End',
+                    'PageUp',
+                    'PageDown',
+                  ].includes(e.key)
+                ) {
+                  jump(Number(e.currentTarget.value));
+                  setSeek(undefined);
+                }
+              }}
+              onPointerCancel={() => setSeek(undefined)}
             />
             <nav aria-label="Панели чтения">
               <button onClick={() => setPanel('toc')}>
@@ -393,7 +424,8 @@ export function Reading({
           <p className="hint">
             Переход к главе с совпадением. Показаны первые 60 глав.
           </p>
-          {deferredQuery.length >= 2 && !results.length && (
+          {searching && <p role="status">Ищем…</p>}
+          {!searching && query.trim().length >= 2 && !results.length && (
             <p role="status">Совпадений нет. Попробуйте другое слово.</p>
           )}
           {results.map(({ chapter, excerpt }) => (
