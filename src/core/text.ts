@@ -12,11 +12,10 @@ export async function hash(text: string) {
   ).join('');
 }
 export function paragraphs(text: string): string[] {
-  const normalized = text.replace(/\r\n?/g, '\n');
-  const lines = normalized.split('\n');
-  const blank = lines.filter((line) => !line.trim()).length;
+  // Ignore padding around a chapter, but preserve explicit paragraph boundaries.
+  const normalized = text.replace(/\r\n?/g, '\n').trim();
   return normalized
-    .split(blank < lines.length / 5 ? /\n/ : /\n\s*\n/)
+    .split(/\n[ \t]*\n/.test(normalized) ? /\n\s*\n/ : /\n/)
     .map(normalize)
     .filter(Boolean);
 }
