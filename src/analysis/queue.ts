@@ -1,4 +1,4 @@
-﻿import { db, repository, type Database } from '../storage/repository';
+import { db, repository, type Database } from '../storage/repository';
 import { hash } from '../core/text';
 import type { Chapter } from '../core/model';
 import {

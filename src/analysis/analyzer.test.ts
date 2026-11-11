@@ -32,8 +32,14 @@ test('batch wire schema omits local fields, uses numeric enum and validates orde
   const args = create.mock.calls[0][0];
   expect(args.model).toBe('bulk-model');
   expect(args.store).toBe(false);
+  expect(args.input).toContain(
+    'Paragraphs: 2; last valid inclusive paragraph index: 1',
+  );
+  expect(args.system_instruction).toContain(
+    'exact English strings "vocals" and "lyrics"',
+  );
   expect(JSON.stringify(args.response_format.schema)).not.toMatch(
-    /chapter_id|word_count|exclusiveMinimum|const/,
+    /chapter_id|word_count|minimum|maximum|Minimum|Maximum|minItems|maxItems|minLength|maxLength|const/,
   );
   expect(JSON.stringify(args.response_format.schema)).toContain(
     '"enum":[1,2,3]',
@@ -83,3 +89,32 @@ test('N3: one invalid or missing section does not discard other valid sections; 
     new GeminiAnalyzer('fixture', 'm').analyzeBatch(inputs),
   ).rejects.toBeInstanceOf(InvalidAnalysis);
 });
+
+test('provider-friendly wire bounds do not weaken local validation', async () => {
+  const bad = neutralAnalysis(chapter);
+  bad.scenes[0].affect.tension = 2;
+  create.mockResolvedValue({ output_text: JSON.stringify(bad) });
+  await expect(
+    new GeminiAnalyzer('fixture', 'm').analyze({
+      chapter,
+      book: { language: 'ru' },
+    }),
+  ).rejects.toBeInstanceOf(InvalidAnalysis);
+});
+
+test.each(['endpoint', 'instrumental marker'])(
+  'live regression: malformed %s is never accepted as final analysis',
+  async (problem) => {
+    const bad = neutralAnalysis(chapter);
+    if (problem === 'endpoint')
+      bad.scenes[0].end_paragraph = chapter.paragraphs.length;
+    else bad.scenes[0].musical_direction.avoid_elements = [];
+    create.mockResolvedValue({ output_text: JSON.stringify(bad) });
+    await expect(
+      new GeminiAnalyzer('fixture', 'm').analyze({
+        chapter,
+        book: { language: 'ru' },
+      }),
+    ).rejects.toBeInstanceOf(InvalidAnalysis);
+  },
+);

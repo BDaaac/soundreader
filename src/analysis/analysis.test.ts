@@ -564,6 +564,17 @@ test.each([
     advance(3600000);
     await make().step(settings);
     expect(await db.analyses.count()).toBe(8);
+    // A new outage after recovery starts at 30 seconds, not the old hour-long backoff.
+    batch.mockRejectedValue(error);
+    advance(13000);
+    await make().step(settings);
+    const callsAfterNewFailure = batch.mock.calls.length;
+    advance(29000);
+    await make().step(settings);
+    expect(batch).toHaveBeenCalledTimes(callsAfterNewFailure);
+    advance(1000);
+    await make().step(settings);
+    expect(batch).toHaveBeenCalledTimes(callsAfterNewFailure + 1);
   },
 );
 
