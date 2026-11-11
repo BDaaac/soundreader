@@ -1,0 +1,94 @@
+# SoundReader handoff
+
+Date: 2026-11-11. Branch: `mvp`. Worktree: `C:/Users/Димаш/orca/workspaces/pet-project/mvp`. No merge, rebase or push was performed. The coordinator requested a Claude Code review after this handoff.
+
+## Start here
+
+```sh
+git submodule update --init --recursive
+npm ci
+npx playwright install chromium
+npm run dev
+```
+
+Node.js 24+ is intended; execution evidence below was collected on Windows, Node 26.13.0, Playwright Chromium 158. Use Chrome/Edge and localhost or HTTPS for the music directory picker. The development server used port 5173; production/offline tests use 4173. The development process may still be running from the implementation session; stop it normally if you need a fresh port.
+
+Import via file picker or drag/drop. Click the SoundReader name to return to the library. Reader has paginated EPUB/FB2/TXT, chapter navigation, font size, three themes, persistent locator and a scene sidebar. Settings holds the Gemini key/model, consent/enable switch, project quota budgets, scheduler and playback parameters.
+
+For music, select a folder matching [MUSIC_CONTRACT.md](MUSIC_CONTRACT.md), analyze at least one chapter, then click «Включить звук». The app creates a per-book palette once; «Аналитика и палитра» can rebuild it, export `demand.json`, pin/ban tracks and bind character/location motifs. The user-approved music expansion is implemented; the original no-music milestone title in history is historical. Python music acquisition/tagging tooling belongs to the separate `music-library` worker and was not duplicated or merged here.
+
+## Milestones and commits
+
+| Milestone                                   | Commit(s)                                                                                  | Evidence at completion                                                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1: scaffold/tooling                         | `7c23ca1`                                                                                  | `npm run lint`, `npm run typecheck`, `npm test` (1 test), `npm run build`: PASS                                                                  |
+| 2: local import/storage/reader              | `159ad0c`                                                                                  | Same four commands: PASS; unit tests 7; `npm run test:e2e`: PASS (EPUB page/chapter navigation and reload); Passivki import and position checked |
+| 3: Gemini/cache/queue/scene map             | `ad781d1`                                                                                  | Four commands: PASS; unit tests 16; `npm run test:e2e`: PASS (2 cases including mocked Gemini)                                                   |
+| 4: pure scheduling/source/settings          | `9edf28a`                                                                                  | Four commands: PASS; unit tests 32; e2e PASS (2 cases)                                                                                           |
+| Approved extension: taxonomy/demand/palette | `7ffd13b`                                                                                  | Closed enums, prompt version bump, exact contract copy, deterministic palette and proportional demand allocation; included in final checks below |
+| Reader robustness follow-up                 | `dd0db05`                                                                                  | True TXT columns/character offsets; bulk queue operations; synchronous position journal; generated TXT/FB2 browser checks                        |
+| Approved extension: real local audio        | `ee7ea69`                                                                                  | Two Web Audio buses, folder handle persistence, matching, leitmotifs, analytics/export and synthetic-library e2e                                 |
+| Offline/installability checks               | `3888ed1`                                                                                  | Production offline EPUB reload/navigation PASS; app icons and CI production test added                                                           |
+| 5: documentation                            | Commit containing this file (`docs: document SoundReader architecture and review handoff`) | README, ARCHITECTURE, SKILLS_REPORT, HANDOFF; exact music contract remains unchanged                                                             |
+
+Final code checks, rerun together after the last implementation changes:
+
+| Exact command                 | Result                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `npm run lint`                | PASS                                                                                               |
+| `npm run typecheck`           | PASS                                                                                               |
+| `npm test`                    | PASS: **48 tests, 7 files**                                                                        |
+| `npm run build`               | PASS; 45 precache entries; main JS ~476 kB, lazy Gemini SDK ~390 kB, worker ~394 kB (uncompressed) |
+| `npm run test:e2e`            | PASS: **5 browser cases**                                                                          |
+| `npm run test:e2e:prod`       | PASS: **1 production/offline case**                                                                |
+| `npm run format:check`        | PASS                                                                                               |
+| `git diff --check`            | PASS                                                                                               |
+| `npm audit --omit=dev --json` | PASS: zero production dependency vulnerabilities at inspection                                     |
+
+Earlier failures were fixed, not skipped: Vite public-module loading, foliate's navigation lock, checkbox removal during consent checking, TXT long-paragraph pagination, and the large-book position-write race. No test is skipped or disabled. CI configuration exists but was not remotely executed because no push was requested.
+
+## Private-book and visual checks
+
+Manually directed local Playwright browser checks used `C:/Users/Димаш/Downloads/Passivki.epub`; these are not committed CI tests. The scripts live only in ignored `.local/`. No book bytes, paragraphs, screenshots of the private book, or extracted text were committed. Only counts and locator coordinates were printed.
+
+- Source EPUB spine: **2061 items**; NCX: **2061 entries**.
+- App imported **2061 sections**; **2061 displayed titles matched source NCX labels**.
+- Opened section 5, turned a page, then reloaded: **section 5 / paragraph 6 restored**, with **zero page errors** in the final clean run.
+- The expanded UI initially exposed a race: thousands of sequential queue operations could delay the IndexedDB position write until after reload. Replaced them with bulk operations and added a tiny synchronous locator journal. The final private-book recheck passed without waiting for a database query to flush writes.
+- Desktop 1440×1000 and narrow 390×844 screenshots were inspected using the generated fixture, not the private book. Narrow viewport had no horizontal overflow. Native focus/labels/dialog controls are present; this is not a claim of full screen-reader certification.
+
+Environment checks returned **false** for both `VITE_GEMINI_API_KEY` and `GEMINI_API_KEY`. No prototype settings or other secrets were read. Therefore **no live Gemini analysis of 2–3 private-book chapters was performed**, and there is no real model scene excerpt to paste. The e2e output is explicitly mocked, not presented as AI quality evidence.
+
+The music e2e generates two-second PCM WAV tones and manifests in browser storage, injects the directory-picker boundary with a real browser directory handle, then tests actual AudioContext decoding and both source layers. Verified BGM loop `[0.2,1.8]`, intro offset `0.1`, ambient loop `[0,2]`, rejected-track exclusion, Media Session play/pause, 28-track persisted palette, 32 suggested demand slots, demand export without prose, and a persisted entity binding. It does not exercise the operating system's interactive folder chooser or assess real music curation quality.
+
+## Where to work
+
+| Area                                    | Files                                                      |
+| --------------------------------------- | ---------------------------------------------------------- |
+| Original-byte and state persistence     | `src/storage/repository.ts`                                |
+| Worker/import/text normalization        | `src/import/`, `src/core/text.ts`                          |
+| Renderer isolation/security/locators    | `src/reader/ReaderView.ts`, `TextReader.ts`                |
+| Provider schema/prompt/queue            | `src/analysis/`                                            |
+| Closed library contract and demand      | `src/music/contract.ts`, `demand.ts`                       |
+| Palette, affinity, no-repeat, bindings  | `src/music/matcher.ts`                                     |
+| Actual playback and source lifecycle    | `src/music/engine.ts`, `controller.ts`, `library.ts`       |
+| Pure base and music-specific scheduling | `src/audio/scheduler.ts`, `src/music/transitions.ts`       |
+| Scene map, analytics, controls          | `src/ui/ScenePanel.tsx`, `MusicPlayer.tsx`, `Settings.tsx` |
+| Public app shell/offline configuration  | `vite.config.ts`, `public/foliate-bootstrap.js`            |
+
+Database settings namespaces include `analysis`, `scheduler`, `playback`, `musicRoot`, `palette:<bookId>`, `played:<bookId>`, `usage:<model>`, `cooldown:<model>` and `analysisStatus`. Position journal keys are `soundreader:position:<bookId>` in localStorage. No schema migration is required for the new settings entries. Scene schema changed, so `PROMPT_VERSION` is now **ru-music-contract-2**; older cached analyses remain stored but are not reused by the new model key.
+
+## Skills and actual impact
+
+See [SKILLS_REPORT.md](SKILLS_REPORT.md) for every search/installation. Existing find-skills and frontend-design were read. Added only `antfu/skills:vitest` and official `google-gemini/gemini-skills:gemini-api-dev` through the Skills CLI; CLI-generated lock hashes are committed. Vitest guidance shaped test/config separation and dependency injection; Gemini guidance directly caused `store:false` and current Interactions SDK use; frontend-design produced the deliberate blue-gray reader/scene-map layout. Other searches had no measurable impact. No helper agents were spawned.
+
+## Known limits and next steps
+
+1. Review the branch and run a real Gemini quality check with the user's own key. Default `gemini-3.8-flash` and structured-output/free-tier availability were verified from official Google pages on 2026-11-11; project-specific numeric quotas must be checked in AI Studio. Default budgets are application choices, not universal Google guarantees.
+2. Connect the separate worker's real music library and validate its manifests against the exact shared contract. No real audio catalogue or downloads are included. Libraries smaller than 25 tracks cannot produce a full-size actual palette; the UI reports the available count. Exhausted no-repeat candidates cause silence, not a hidden repeat. Motifs intentionally override recent-history exclusion, but never bans/review/vocal constraints.
+3. The current engine decodes whole audio files, keeps up to four cached buffers and starts a transition after decoding. ETA calculations are pure and tested; decoder prefetch/streaming is a future performance improvement. Very long audio can require substantial memory. Current/next-two analysis is eagerly queued, so the chapter ETA trigger is not needed to start those jobs.
+4. Desktop Chromium is the supported music-folder target. OPFS also requires a secure origin; browser storage clearing or permission revocation can remove access. No cloud backup/sync or bulk deletion UI is provided.
+5. EPUB chapter navigation is by spine section; multiple subchapter anchors inside one spine file are not presented as a separate nested TOC. All sections/titles of the supplied book were verified. DRM/PDF/MOBI are outside the import UI; TXT decoding supports UTF-8/CP1251, not UTF-16.
+6. The UI is Russian. Typed English keys are scaffolded for the main interface; there is no complete English locale switch. Full accessibility auditing, real-library listening tests, cross-browser testing and performance profiling remain outside the evidence collected here.
+
+No blocking architectural questions remain. Immediate next action is the coordinator's code review, followed by live Gemini and real-library checks when their inputs are available. Do not read prototype secrets, commit private books/audio, or change the pinned foliate revision without repeating reader tests.
