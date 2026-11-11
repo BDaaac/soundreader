@@ -1,4 +1,4 @@
-import { db, repository, type Database } from '../storage/repository';
+﻿import { db, repository, type Database } from '../storage/repository';
 import { hash } from '../core/text';
 import type { Chapter } from '../core/model';
 import {
@@ -168,6 +168,7 @@ export class AnalysisQueue {
     const rejectionKey = `analysisRejections:${settings.model}`;
     const pauseKey = `analysisPause:${settings.model}`;
     if ((await this.database.settings.get(pauseKey))?.value === config) return;
+    const outageKey = `outageAttempts:${settings.model}`;
     const cooldownKey = `cooldown:${settings.model}`;
     const cooldown = Number(
       (await this.database.settings.get(cooldownKey))?.value ?? 0,
@@ -267,6 +268,7 @@ export class AnalysisQueue {
         : [await analyzer.analyze(inputs[0], signal)];
       if (signal?.aborted) return;
       await this.database.settings.delete(rejectionKey);
+      await this.database.settings.delete(outageKey);
       for (const [i, item] of batch.entries()) {
         const result = results[i];
         if (result)
@@ -321,11 +323,11 @@ export class AnalysisQueue {
           previous?.config === config && previous.fingerprint === fingerprint;
         const keys = [
           ...new Set([
-            ...(repeated ? previous.keys : []),
-            ...batch.map((item) => item.job.key),
+            ...(repeated && batch.length === 1 ? previous.keys : []),
+            ...(batch.length === 1 ? [job.key] : []),
           ]),
         ];
-        const count = repeated ? previous.count + 1 : 1;
+        const count = batch.length === 1 ? keys.length : 0;
         await this.database.settings.put({
           key: rejectionKey,
           value: { config, fingerprint, count, keys },
@@ -368,30 +370,48 @@ export class AnalysisQueue {
         for (const item of batch)
           await this.invalidSection(item.job, batch.length, this.now());
       } else {
+        // Only timeouts identify a possibly oversized section; outages affect the model.
+        const timeout =
+          status === 408 ||
+          (status === 0 &&
+            e instanceof Error &&
+            /timeout|timed out/i.test(e.name + ' ' + e.message));
+        const outageAttempts = Number(
+          (await this.database.settings.get(outageKey))?.value ?? 0,
+        );
         const retryAt =
-          this.now() + backoff(job.attempts, retryAfter(e, this.now()));
+          this.now() +
+          backoff(
+            timeout ? job.attempts : outageAttempts,
+            retryAfter(e, this.now()),
+          );
+        if (!timeout)
+          await this.database.settings.put({
+            key: outageKey,
+            value: outageAttempts + 1,
+          });
         for (const item of batch)
           await this.database.queue.update(item.job.key, {
-            attempts: item.job.attempts + 1,
+            attempts: item.job.attempts + (timeout ? 1 : 0),
             transportFailures:
               (item.job.transportFailures ?? 0) +
-              (batch.length === 1 && status !== 429 ? 1 : 0),
+              (batch.length === 1 && timeout ? 1 : 0),
             status:
               batch.length === 1 &&
-              status !== 429 &&
+              timeout &&
               (item.job.transportFailures ?? 0) >= 2
                 ? 'blocked'
                 : 'pending',
             failure:
               batch.length === 1 &&
-              status !== 429 &&
+              timeout &&
               (item.job.transportFailures ?? 0) >= 2
                 ? 'Анализ раздела не удался после 3 попыток. Нажмите «Проанализировать заново».'
                 : undefined,
-            retrySingle: batch.length > 1 || item.job.retrySingle,
+            retrySingle: (timeout && batch.length > 1) || item.job.retrySingle,
             due: retryAt,
           });
-        if (status === 429)
+        if (!timeout)
           await this.database.settings.put({
             key: cooldownKey,
             value: retryAt,

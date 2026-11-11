@@ -79,3 +79,29 @@ test('R1: mixed wrapped prose and short unpunctuated paragraphs use local length
     ...short,
   ]);
 });
+
+test.each(['  ', '— '])(
+  'S3: marked long unfinished paragraphs remain separate (%s)',
+  (prefix) => {
+    const lines = Array.from(
+      { length: 4 },
+      (_, i) =>
+        prefix +
+        `Speaker ${i} describes a long unfinished thought with no terminal punctuation`,
+    );
+    expect(paragraphs(lines.join('\n'))).toEqual(lines.map((l) => l.trim()));
+  },
+);
+
+test('S3: a short ambiguous chapter inherits the wrapped document layout', () => {
+  const result = splitTxt(
+    'Chapter 1\n\n' +
+      hardWrapped +
+      '\n\nChapter 2\n\nSmall trailing fragment\ncontinued here',
+  );
+  expect(result).toHaveLength(2);
+  expect(result[1].paragraphs).toEqual([
+    'Chapter 2',
+    'Small trailing fragment continued here',
+  ]);
+});

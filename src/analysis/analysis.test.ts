@@ -369,7 +369,7 @@ test('N6: content 400 splits once, blocks only the rejected single section, and 
   const chapters = makeChapters(3);
   const batch = vi
     .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
-    .mockRejectedValueOnce({ status: 400, message: 'Request too large' })
+    .mockRejectedValueOnce({ status: 400, message: 'Unsupported content' })
     .mockRejectedValueOnce({ status: 400, message: 'Unsupported content' })
     .mockImplementation(async (inputs) =>
       inputs.map((i) => neutralAnalysis(i.chapter)),
@@ -448,6 +448,7 @@ test('R3: persistent timeout backs off only its section, allows neighbours, then
   advance(120000);
   await make().step(settings);
   advance(240000);
+  await make().enqueue(chapters, 0, settings.model);
   await make().step(settings);
   const blocked = await db.queue.get(cacheKey('h0', settings.model));
   expect(blocked?.status).toBe('blocked');
@@ -476,6 +477,8 @@ test('R4: two consecutive identical non-key 400s pause across reload and recover
   await make().step(settings);
   advance(13000);
   await make().step(settings);
+  advance(13000);
+  await make().step(settings);
   expect(
     await db.settings.get(`analysisPause:${settings.model}`),
   ).toBeDefined();
@@ -486,12 +489,16 @@ test('R4: two consecutive identical non-key 400s pause across reload and recover
     advance(86400000);
     await make().step(settings);
   }
-  expect(batch).toHaveBeenCalledTimes(2);
+  expect(batch).toHaveBeenCalledTimes(3);
+  expect((await db.queue.get(cacheKey('h0', settings.model)))?.status).toBe(
+    'pending',
+  );
   batch.mockImplementation(async (inputs) =>
     inputs.map((i) => neutralAnalysis(i.chapter)),
   );
   await make().step({ ...settings, batchTokens: 50000 });
-  expect(batch).toHaveBeenCalledTimes(3);
+  expect(batch).toHaveBeenCalledTimes(4);
+  expect(await db.analyses.get(cacheKey('h0', settings.model))).toBeDefined();
   expect(
     await db.settings.get(`analysisRejections:${settings.model}`),
   ).toBeUndefined();
@@ -518,4 +525,70 @@ test('R4: different errors and an intervening success reset the consecutive-erro
   expect(
     await db.settings.get(`analysisPause:${settings.model}`),
   ).toBeUndefined();
+});
+
+test.each([
+  { status: 503, message: 'Overloaded' },
+  new TypeError('Failed to fetch'),
+])(
+  'S1: an hour of provider outage preserves the daily budget and sections',
+  async (error) => {
+    const { db, make, settings, analyzer, advance } = setup(vi.fn());
+    const chapters = makeChapters(30);
+    const batch = vi
+      .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+      .mockRejectedValue(error);
+    analyzer.analyzeBatch = batch;
+    await db.chapters.bulkPut(chapters);
+    await make().enqueue(chapters, 0, settings.model);
+    for (let tick = 0; tick < 1800; tick++) {
+      await make().step(settings);
+      advance(2000);
+      // Navigation and reload cannot evade the model-wide backoff.
+      if (tick === 300) await make().enqueue(chapters, 8, settings.model);
+    }
+    expect(batch.mock.calls.length).toBeGreaterThan(1);
+    expect(batch.mock.calls.length).toBeLessThanOrEqual(7);
+    expect(
+      (await db.queue.toArray()).every(
+        (j) => j.status === 'pending' && !j.transportFailures && !j.retrySingle,
+      ),
+    ).toBe(true);
+    expect(await db.analyses.count()).toBe(0);
+    const usage = (await db.settings.get(`usage:${settings.model}`))
+      ?.value as unknown[];
+    expect(usage).toHaveLength(batch.mock.calls.length);
+    batch.mockImplementation(async (inputs) =>
+      inputs.map((i) => neutralAnalysis(i.chapter)),
+    );
+    advance(3600000);
+    await make().step(settings);
+    expect(await db.analyses.count()).toBe(8);
+  },
+);
+
+test('S3: a timeout between content rejections breaks the systematic-error streak', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(3);
+  const batch = vi
+    .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+    .mockRejectedValueOnce({ status: 400, message: 'Unsupported content' })
+    .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+    .mockRejectedValueOnce({ status: 400, message: 'Unsupported content' });
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  for (let i = 0; i < 3; i++) {
+    await make().step({ ...settings, batchTokens: 5000 });
+    advance(13000);
+  }
+  expect(
+    batch.mock.calls.map(([inputs]) => inputs.map((i) => i.chapter.index)),
+  ).toEqual([[0], [1], [2]]);
+  expect(
+    await db.settings.get(`analysisPause:${settings.model}`),
+  ).toBeUndefined();
+  expect((await db.queue.get(cacheKey('h2', settings.model)))?.status).toBe(
+    'blocked',
+  );
 });
