@@ -147,7 +147,7 @@ function Reading({
       const cs = (
         await db.chapters.where('bookId').equals(book.id).toArray()
       ).sort((a, b) => a.index - b.index);
-      const pos = await db.positions.get(book.id);
+      const pos = await repository.readPosition(book.id);
       const prefs = await repository.setting('reader', {
         font: 20,
         theme: 'light' as Theme,
@@ -244,7 +244,7 @@ function Reading({
           </button>
           <output data-testid="position">
             {position
-              ? `Раздел ${position.chapter + 1} · Абзац ${position.paragraph + 1}`
+              ? `Раздел ${position.chapter + 1} · Абзац ${position.paragraph + 1}${position.page !== undefined ? ` · Стр. ${position.page + 1}` : ''}`
               : '…'}
           </output>
           <button

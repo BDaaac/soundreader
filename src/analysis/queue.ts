@@ -95,38 +95,31 @@ export class AnalysisQueue {
   async enqueue(chapters: Chapter[], current: number, model: string) {
     await this.database.transaction('rw', this.database.queue, async () => {
       const activeBook = chapters[0]?.bookId;
-      await this.database.queue
-        .where('status')
-        .equals('pending')
-        .and((j) => j.bookId !== activeBook && j.priority < 100000)
-        .modify((j) => {
-          j.priority += 100000;
-        });
+      const rows = await this.database.queue.toArray();
+      const jobs = new Map(rows.map((j) => [j.key, j]));
+      for (const row of rows)
+        if (row.bookId !== activeBook && row.priority < 100000)
+          row.priority += 100000;
       for (const c of chapters) {
         if (!c.paragraphs.length) continue;
-        const key = cacheKey(c.hash, model);
-        const old = await this.database.queue.get(key);
-        if (old)
-          await this.database.queue.update(key, {
-            priority: priority(c.index, current),
-            chapterId: c.id,
-            bookId: c.bookId,
-          });
-        else
-          await this.database.queue.add({
-            key,
-            chapterId: c.id,
-            bookId: c.bookId,
-            priority: priority(c.index, current),
-            attempts: 0,
-            validationFailures: 0,
-            due: 0,
-            model,
-            status: 'pending',
-          });
+        const key = cacheKey(c.hash, model),
+          old = jobs.get(key);
+        jobs.set(key, {
+          key,
+          chapterId: c.id,
+          bookId: c.bookId,
+          priority: priority(c.index, current),
+          attempts: old?.attempts ?? 0,
+          validationFailures: old?.validationFailures ?? 0,
+          due: old?.due ?? 0,
+          model,
+          status: old?.status ?? 'pending',
+        });
       }
+      await this.database.queue.bulkPut([...jobs.values()]);
     });
   }
+
   async step(settings: AnalysisSettings, signal?: AbortSignal) {
     if (
       this.busy ||

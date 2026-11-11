@@ -97,6 +97,42 @@ export const repository = {
     await db.settings.put({ key, value });
   },
   async savePosition(position: Position) {
-    await db.positions.put(position);
+    // Tiny synchronous crash journal: an immediate reload must not outrun a large IDB transaction.
+    try {
+      localStorage.setItem(
+        `soundreader:position:${position.bookId}`,
+        JSON.stringify(position),
+      );
+    } catch {
+      /* IndexedDB remains the primary store. */
+    }
+    await db.transaction('rw', db.positions, async () => {
+      const previous = await db.positions.get(position.bookId);
+      await db.positions.put({
+        ...position,
+        wpm: previous?.wpm ?? position.wpm,
+      });
+    });
+  },
+  async readPosition(bookId: string): Promise<Position | undefined> {
+    const saved = await db.positions.get(bookId);
+    try {
+      const text = localStorage.getItem(`soundreader:position:${bookId}`);
+      if (!text) return saved;
+      const journal = JSON.parse(text) as Position;
+      if (
+        journal.bookId === bookId &&
+        Number.isInteger(journal.chapter) &&
+        journal.chapter >= 0 &&
+        Number.isInteger(journal.paragraph) &&
+        journal.paragraph >= 0 &&
+        Number.isFinite(journal.updatedAt) &&
+        (!saved || journal.updatedAt > saved.updatedAt)
+      )
+        return { ...journal, wpm: saved?.wpm ?? journal.wpm };
+    } catch {
+      /* Ignore a damaged journal. */
+    }
+    return saved;
   },
 };

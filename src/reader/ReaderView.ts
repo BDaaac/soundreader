@@ -38,6 +38,7 @@ const colors: Record<Theme, [string, string]> = {
   sepia: ['#f2e8d4', '#44382b'],
 };
 export class FoliateReader implements ReaderView {
+  private jumping = false;
   private view?: FoliateElement;
   private urls: string[] = [];
   private disposed = false;
@@ -111,10 +112,15 @@ export class FoliateReader implements ReaderView {
       const doc = range.startContainer.ownerDocument;
       const blocks = doc ? textBlocks(doc.body) : [];
       let paragraph: number;
+      let offset = 0;
       const containing = blocks.findIndex((el) =>
         el.contains(range.startContainer),
       );
       if (containing >= 0) {
+        const prefix = doc!.createRange();
+        prefix.selectNodeContents(blocks[containing]);
+        prefix.setEnd(range.startContainer, range.startOffset);
+        offset = normalize(prefix.toString()).length;
         const text = normalize(blocks[containing].textContent ?? '');
         paragraph =
           ps[containing] === text ? containing : Math.max(0, ps.indexOf(text));
@@ -126,6 +132,8 @@ export class FoliateReader implements ReaderView {
         bookId: book.id,
         chapter,
         paragraph,
+        offset,
+        navigation: this.jumping,
         cfi: detail.cfi,
         updatedAt: Date.now(),
         wpm: position?.wpm ?? 250,
@@ -152,7 +160,14 @@ export class FoliateReader implements ReaderView {
     return this.navigate(() => this.view?.prev());
   }
   goTo(chapter: number) {
-    return this.navigate(() => this.view?.goTo(chapter));
+    return this.navigate(async () => {
+      this.jumping = true;
+      try {
+        await this.view?.goTo(chapter);
+      } finally {
+        this.jumping = false;
+      }
+    });
   }
   style(fontSize: number, theme: Theme) {
     const [bg, fg] = colors[theme];
@@ -167,86 +182,4 @@ export class FoliateReader implements ReaderView {
     this.urls.forEach(URL.revokeObjectURL);
   }
 }
-export class TextReader implements ReaderView {
-  private host?: HTMLElement;
-  private book?: Book;
-  private chapters: Chapter[] = [];
-  private chapter = 0;
-  private paragraph = 0;
-  private callback?: (p: Position) => void;
-  private font = 20;
-  private theme: Theme = 'light';
-  async open(
-    host: HTMLElement,
-    book: Book,
-    chapters: Chapter[],
-    position: Position | undefined,
-    onPosition: (p: Position) => void,
-  ) {
-    this.host = host;
-    this.book = book;
-    this.chapters = chapters;
-    this.chapter = position?.chapter ?? 0;
-    this.paragraph = position?.paragraph ?? 0;
-    this.callback = onPosition;
-    this.render();
-  }
-  private render() {
-    if (!this.host || !this.book) return;
-    const article = document.createElement('article');
-    article.className = 'txt-page';
-    article.style.fontSize = `${this.font}px`;
-    const [bg, fg] = colors[this.theme];
-    article.style.background = bg;
-    article.style.color = fg;
-    for (const text of this.chapters[this.chapter].paragraphs.slice(
-      this.paragraph,
-      this.paragraph + 4,
-    )) {
-      const p = document.createElement('p');
-      p.textContent = text;
-      article.append(p);
-    }
-    this.host.replaceChildren(article);
-    this.callback?.({
-      bookId: this.book.id,
-      chapter: this.chapter,
-      paragraph: this.paragraph,
-      updatedAt: Date.now(),
-      wpm: 250,
-    });
-  }
-  async next() {
-    if (this.paragraph + 4 < this.chapters[this.chapter].paragraphs.length)
-      this.paragraph += 4;
-    else if (this.chapter + 1 < this.chapters.length) {
-      this.chapter++;
-      this.paragraph = 0;
-    }
-    this.render();
-  }
-  async prev() {
-    if (this.paragraph > 0) this.paragraph = Math.max(0, this.paragraph - 4);
-    else if (this.chapter > 0) {
-      this.chapter--;
-      this.paragraph =
-        Math.floor(
-          Math.max(0, this.chapters[this.chapter].paragraphs.length - 1) / 4,
-        ) * 4;
-    }
-    this.render();
-  }
-  async goTo(chapter: number) {
-    this.chapter = chapter;
-    this.paragraph = 0;
-    this.render();
-  }
-  style(fontSize: number, theme: Theme) {
-    this.font = fontSize;
-    this.theme = theme;
-    this.render();
-  }
-  destroy() {
-    this.host?.replaceChildren();
-  }
-}
+export { TextReader } from './TextReader';

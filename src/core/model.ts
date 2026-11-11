@@ -24,6 +24,8 @@ export interface Position {
   bookId: string;
   chapter: number;
   paragraph: number;
+  offset?: number;
+  navigation?: boolean;
   cfi?: string;
   page?: number;
   updatedAt: number;
