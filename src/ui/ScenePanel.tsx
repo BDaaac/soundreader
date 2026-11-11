@@ -10,6 +10,7 @@ import {
 } from '../analysis/queue';
 import { neutralAnalysis, type Analysis } from '../analysis/schema';
 import { SchedulerPreview } from './SchedulerPreview';
+import { MusicPlayer } from './MusicPlayer';
 const moods: Record<string, string> = {
   serene: 'Спокойствие',
   melancholic: 'Меланхолия',
@@ -153,7 +154,13 @@ export function ScenePanel({
           : 'Облачный анализ выключен'}
         {settings?.enabled && pending ? ` В очереди: ${pending}.` : ''}
       </p>
-      <p className="hint">Музыка появится в следующей версии.</p>
+      <MusicPlayer
+        sceneIndex={shown.scenes.indexOf(scene)}
+        chapters={chapters}
+        position={position}
+        scene={scene}
+        model={model}
+      />
       <SchedulerPreview
         chapter={chapter}
         position={position}

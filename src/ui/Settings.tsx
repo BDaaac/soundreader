@@ -10,6 +10,11 @@ import {
   schedulerSchema,
   type SchedulerParams,
 } from '../audio/scheduler';
+import {
+  playbackDefaults,
+  playbackSchema,
+  type PlaybackSettings,
+} from '../music/engine';
 const schedulerLabels: Record<keyof SchedulerParams, string> = {
   alpha: 'Сглаживание EMA',
   valenceWeight: 'Вес эмоционального знака',
@@ -41,6 +46,7 @@ export function Settings({ close }: { close: () => void }) {
   const [consentRecorded, setConsentRecorded] = useState(false);
   const [error, setError] = useState('');
   const [scheduler, setScheduler] = useState<SchedulerParams>(defaults);
+  const [playback, setPlayback] = useState<PlaybackSettings>(playbackDefaults);
   useEffect(() => {
     dialog.current?.showModal();
     void readAnalysisSettings().then((v) => {
@@ -49,6 +55,7 @@ export function Settings({ close }: { close: () => void }) {
       setReady(true);
     });
     void repository.setting('scheduler', defaults).then(setScheduler);
+    void repository.setting('playback', playbackDefaults).then(setPlayback);
   }, []);
   const field = <K extends keyof AnalysisSettings>(
     key: K,
@@ -76,6 +83,12 @@ export function Settings({ close }: { close: () => void }) {
               setError(checked.error.issues[0].message);
               return;
             }
+            const audio = playbackSchema.safeParse(playback);
+            if (!audio.success) {
+              setError('Проверьте диапазоны музыкальных настроек.');
+              return;
+            }
+            await repository.setSetting('playback', audio.data);
             await repository.setSetting('scheduler', checked.data);
             await repository.setSetting('analysis', value);
             close();
@@ -170,10 +183,10 @@ export function Settings({ close }: { close: () => void }) {
           </details>
         </fieldset>
         <fieldset>
-          <legend>Будущие музыкальные переходы</legend>
+          <legend>Музыкальные переходы</legend>
           <p className="hint">
-            Правила уже рассчитываются во время чтения. Воспроизведение музыки
-            пока не подключено.
+            Бой и резкий скачок переключают музыку сразу. Спокойные изменения
+            ждут границы главы; в длинных главах работают пороги ниже.
           </p>
           <details>
             <summary>Параметры планировщика</summary>
@@ -202,6 +215,39 @@ export function Settings({ close }: { close: () => void }) {
               Вернуть значения по умолчанию
             </button>
           </details>
+        </fieldset>
+        <fieldset>
+          <legend>Локальная музыка и окружение</legend>
+          <div className="settings-grid">
+            {(
+              [
+                ['noRepeatChapters', 'Не повторять в последних главах', 0, 50],
+                ['ambientDb', 'Окружение относительно музыки, дБ', -60, 0],
+                ['ambientFade', 'Переход окружения, с', 0.5, 30],
+                ['calmFade', 'Спокойный переход, с', 0.5, 15],
+                ['urgentFade', 'Боевой переход, с', 0.1, 5],
+                ['longChapterWords', 'Длинная глава, слов', 500, 50000],
+              ] as const
+            ).map(([key, label, min, max]) => (
+              <label key={key}>
+                {label}
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  min={min}
+                  max={max}
+                  value={playback[key]}
+                  onChange={(e) =>
+                    setPlayback((p) => ({
+                      ...p,
+                      [key]: Number(e.target.value),
+                    }))
+                  }
+                />
+              </label>
+            ))}
+          </div>
         </fieldset>
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={!ready} type="submit">

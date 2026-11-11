@@ -16,8 +16,7 @@ export const ru = {
   sepia: 'Сепия',
   fontSize: 'Размер текста',
   close: 'Закрыть',
-  noAudio:
-    'Музыка появится позже. Сейчас можно читать и изучать настроение сцен.',
+  noAudio: 'Подключите свою музыкальную библиотеку, чтобы история зазвучала.',
 };
 export type TranslationKey = keyof typeof ru;
 export const en: Record<TranslationKey, string> = {

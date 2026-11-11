@@ -6,13 +6,11 @@ test('EPUB import, pagination, chapter navigation and reload restore position', 
   page,
 }) => {
   await page.goto('/');
-  await page
-    .getByLabel('Добавить книгу')
-    .setInputFiles({
-      name: 'fixture.epub',
-      mimeType: 'application/epub+zip',
-      buffer: fixtureEpub(),
-    });
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'fixture.epub',
+    mimeType: 'application/epub+zip',
+    buffer: fixtureEpub(),
+  });
   await expect(
     page.getByRole('button', { name: 'Следующая страница' }),
   ).toBeEnabled();
@@ -83,13 +81,11 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
   await page.getByLabel('Анализировать главы в фоне').check();
   await page.getByLabel('Понимаю и разрешаю отправку текста').check();
   await page.getByRole('button', { name: 'Сохранить настройки' }).click();
-  await page
-    .getByLabel('Добавить книгу')
-    .setInputFiles({
-      name: 'fixture.epub',
-      mimeType: 'application/epub+zip',
-      buffer: fixtureEpub(),
-    });
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'fixture.epub',
+    mimeType: 'application/epub+zip',
+    buffer: fixtureEpub(),
+  });
   await expect(page.getByTestId('scene-mood')).toHaveText('Тайна', {
     timeout: 15000,
   });

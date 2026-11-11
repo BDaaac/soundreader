@@ -4,6 +4,11 @@ test-results/
 playwright-report/
 coverage/
 *.epub
+*.opus
+*.mp3
+*.flac
+*.wav
+*.ogg
 .env*
 !.env.example
 .local/
