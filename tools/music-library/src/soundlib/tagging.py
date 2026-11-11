@@ -97,7 +97,7 @@ def tag_library(
     kind: str = "bgm",
     blind: bool = False,
     use_clap: bool = True,
-    model: str = "gemini-3.1-flash-lite",
+    model: str = "gemini-3.5-flash-lite",
     limit: int | None = None,
 ) -> dict[str, Any]:
     started = time.perf_counter()

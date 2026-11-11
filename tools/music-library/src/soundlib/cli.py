@@ -25,7 +25,7 @@ def main() -> None:
     p.add_argument("--kind", choices=["bgm", "ambient"], default="bgm")
     p.add_argument("--blind", action="store_true")
     p.add_argument("--no-clap", action="store_true")
-    p.add_argument("--model", default="gemini-3.1-flash-lite")
+    p.add_argument("--model", default="gemini-3.5-flash-lite")
     p.add_argument("--limit", type=int)
     p = commands.add_parser("evaluate")
     p.add_argument("--output", type=Path)
