@@ -1,5 +1,27 @@
 # SoundReader handoff
 
+## Third review remediation ? latest handoff (2026-11-11)
+
+R1?R4 are fixed. This section supersedes earlier claims about TXT detection, timeout cooldown and systemic HTTP 400 handling. See the complete status matrix in [REVIEW.md](REVIEW.md#re-review-2-resolution-2026-11-11).
+
+| Commit                                       | Scope                                                                                                                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `3ccf810`                                    | R1/M7: whole-document and local-block TXT layout inference; wrapped/single-newline/mixed synthetic fixtures; prior N2/M7 cases retained                                      |
+| `a05c926`                                    | R2: head singleton guard regression; R3: per-section backoff, three-failure cap, persistent error and UI retry; R4: persisted pause after two identical non-key 400 failures |
+| Documentation commit containing this section | Current per-finding statuses, mutation evidence and final verification                                                                                                       |
+
+All seven checks pass: **lint, typecheck, test (77 tests / 12 files), build, test:e2e (6/6), test:e2e:prod (1/1), format:check**. Build precaches 45 entries and produces main JS 488.59 kB uncompressed. Diff whitespace check passes. Mutation checks kill the old TXT rule, removal of the head `retrySingle` guard, queue-wide transport cooldown, removal of the three-failure cap and raising the systematic-400 threshold above two. Source restored before final verification.
+
+TXT detection now computes global block votes/blank ratio and resolves each block using punctuation, indentation/dialogue markers and line-length distribution. Blank lines around scene breaks no longer collapse one-paragraph-per-line prose; regularly wrapped blocks remain joined. The complete text supplies the fallback layout across chapter splits. Ambiguous source text still requires heuristic inference; synthetic fixtures cover the reviewed formats rather than claiming universal reconstruction of authorial intent.
+
+Queue rows have optional `transportFailures` and `failure` fields. Packet transport errors first isolate sections; after **three singleton** failures, a section is blocked until ????????????????? ??????? resets its row. Backoff is per section, while quota/429 cooldown stays per model. The scene panel reads the current job and shows the persistent error even after another section succeeds or the app reloads. A browser regression exercises this UI retry.
+
+`analysisRejections:<model>` stores only a hash of the non-key HTTP 400 message, configuration hash, consecutive count and affected cache keys. **Two consecutive identical** failures pause through `analysisPause:<model>`; a different response or success breaks the streak. Correcting key/model/batch budget changes the configuration fingerprint and permits resumed pending jobs. The application explains possible schema/model incompatibility or an excessive packet budget instead of repeatedly consuming one request per section.
+
+No new live-provider measurement was performed; existing no-key and lazy-text/streaming limitations remain documented below. No private book text or credentials were committed.
+
+---
+
 ## Second review remediation ? latest handoff (2026-11-11)
 
 Supersedes the earlier handoff sections below. All requested N1?N7 findings and the remaining M7 issue are fixed; the accepted original Minor 7 lazy-text deferral is unchanged. Full per-finding status and mutation evidence are in [REVIEW.md ? Re-review resolution](REVIEW.md#re-review-resolution-2026-11-11).
