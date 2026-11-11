@@ -64,3 +64,60 @@ Sanitized scene excerpt from validated section 6; no book prose:
 ```
 
 **Remaining live limitation:** the final full-packet repetition still failed local validation: missing literal instrumental markers and inclusive end indices equal to paragraph counts (170 and 111). Invalid results were not accepted or cached. The final prompt now explicitly requires the literal English `vocals`/`lyrics` markers and supplies each section's last valid inclusive index; regression tests cover the request instructions and rejection of invalid responses. The ten-request ceiling prevented a live replay of this last prompt change. Reliability of a complete three-section packet and analysis on the default 3.8 Flash remain unverified.
+
+## Strengthened-prompt replay (2026-11-12 local time)
+
+This follow-up uses the unchanged `ru-music-contract-4` prompt from commit `651138e`, including the exact English instrumental markers and the explicit last inclusive paragraph index. The inputs are again displayed Passivki sections 5–7 (indices 4–6), 5,245 words and 394 paragraphs total. A persistent request ledger enforces a new ten-request ceiling, with SDK retries disabled. No raw book prose or credentials are recorded.
+
+### Verified bulk-model results
+
+Two HTTP 200 packets from `gemini-3.5-flash-lite` passed provider-schema acceptance and strict local Zod plus coverage validation: **6/6 section results** and **11/11 scenes**. Every scene contains both exact `vocals` and `lyrics` markers. All cues, intensities, settings and ambients are members of the closed enums. Each packet starts every section at paragraph 0, has contiguous non-overlapping scenes, and ends at **112, 169 and 110**, respectively.
+
+| Successful packet | Latency  | Input tokens | Output tokens | Thought tokens | Total tokens | Scenes per section |
+| ----------------- | -------- | ------------ | ------------- | -------------- | ------------ | ------------------ |
+| Request 2         | 15.518 s | 14,102       | 4,407         | 0              | 18,509       | 3 / 2 / 1          |
+| Request 8         | 14.487 s | 14,102       | 3,733         | 0              | 17,835       | 2 / 2 / 1          |
+
+Successful-packet mean: **15.003 seconds**, **14,102 input + 4,070 output tokens**. These are two observations, not a latency SLA or a statistical reliability estimate. Failed requests are included in the ledger below rather than hidden from the success rate.
+
+### Bulk scene-quality observations
+
+| Section | First valid replay                     | Second valid replay                | Assessment                                                                                        |
+| ------- | -------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 5       | slice_of_life 1 → tension 2 → comedy 1 | comedy 2 → tension 2               | Broadly plausible tonal shifts; split points and opening cue/intensity vary.                      |
+| 6       | comedy 1 / wind → battle 2 / crowd     | comedy 2 / wind → battle 3 / crowd | Same two ranges, 0–41 and 42–169; battle intensity is not stable.                                 |
+| 7       | battle 3 / crowd                       | battle 3 / crowd                   | Stable coarse combat label, but one scene spans all 1,781 words and may miss quieter transitions. |
+
+All eleven scenes use `eastern_fantasy`, a sensible setting for xianxia. Crowd ambience for arena combat is plausible; `wind` in the opening of section 6 is an interpretation rather than a verified sound event. The free-text instrument suggestions are less reliable: alongside erhu/pipa/guqin/suona, the model suggests bassoon, guitar, brass, taiko and shamisen. The application's closed setting tag remains correct, but the descriptive musical direction is not consistently a Chinese palette.
+
+Most returned Russian names matched the section text literally, including Сюй Сяошоу, Су Цяньцянь and Жао Иньинь. The literal check did not find Е Чжунтин in section 6 or Сцена Выплывающих Облаков in section 7; these may reflect context carry-over or name inflection and should not be treated as verified section-local entities. This small smoke test establishes structural correctness, not exhaustive semantic accuracy.
+
+### Complete replay ledger and recommendation
+
+| Request | Model          | Result                         | Latency               | Input / output / thought tokens |
+| ------- | -------------- | ------------------------------ | --------------------- | ------------------------------- |
+| 1       | 3.8-flash      | 503; overload                  | 15.640 s              | Not returned                    |
+| 2       | 3.5-flash-lite | 200; 3/3 valid sections        | 15.518 s              | 14,102 / 4,407 / 0              |
+| 3       | 3.8-flash      | 503; overload                  | 59.847 s              | Not returned                    |
+| 4       | 3.5-flash-lite | 503; overload                  | 1.922 s               | Not returned                    |
+| 5       | 3.8-flash      | 503; overload                  | 2.143 s               | Not returned                    |
+| 6       | 3.5-flash-lite | 503; overload                  | 1.952 s               | Not returned                    |
+| 7       | 3.8-flash      | 503; overload                  | 2.482 s               | Not returned                    |
+| 8       | 3.5-flash-lite | 200; 3/3 valid sections        | 14.487 s              | 14,102 / 3,733 / 0              |
+| 9       | 3.8-flash      | 503; overload                  | 8.842 s               | Not returned                    |
+| 10      | 3.8-flash      | 270 s SDK timeout; no response | 270 s timeout ceiling | Not returned                    |
+
+All **10/10 authorized requests** have been used. The final SDK timeout produced no HTTP response or token usage; 270 seconds is the configured packet deadline, not a measured provider processing time. No hidden SDK retries, model-list calls or extra analysis calls were made in this round.
+
+| Model                                    | Provider responses           | Returned-packet validity                      | Availability in this run | Recommendation                                                                                                                                |
+| ---------------------------------------- | ---------------------------- | --------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gemini-3.8-flash` (configured default)  | Five 503s, one 270 s timeout | Not measurable: no analysis returned          | 0/6 usable packets       | Keep available as an opt-in candidate, but do not claim its schema acceptance, scene quality, tokens or latency are validated by this replay. |
+| `gemini-3.5-flash-lite` (bulk candidate) | Two 200s, two 503s           | 2/2 packets, 6/6 sections, 11/11 scenes valid | 2/4 usable packets       | Recommended bulk model; also the provisional primary choice for this key while 3.8 Flash is unavailable.                                      |
+
+**Recommendation:** explicitly select `gemini-3.5-flash-lite` for bulk analysis and, if analysis is needed now, for the primary setting too. Its two successful packets averaged 15.003 seconds and 18,172 total tokens for three sections; all requested structural checks passed. This is an operational recommendation from a tiny sample, not proof of superior reasoning quality or a higher free-tier RPD allowance. The application's configured default and any saved settings are unchanged.
+
+A direct 3.8 Flash versus Flash-Lite scene-quality comparison **could not be completed**: the default returned no scenes. The comparison above is availability/validity only; the earlier 3.5 Flash result must not be mislabeled as 3.8 Flash evidence. Retry the default after the provider recovers before making a quality-based default change.
+
+The official [3.8 Flash model page](https://aistudio.google.com/docs/models/gemini-3.8-flash) and [3.5 Flash-Lite model page](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) list structured-output support and 1,048,576 input / 65,536 output-token limits. Those capabilities do not guarantee availability on this key. Project quotas still need checking in AI Studio. At the task's assumed 20 RPD and this measured three-section packet size, ideal throughput is 60 sections/day (687 packets / 35 quota days for 2,061 sections); overloads and retries reduce it. This does not establish the highest-RPD free model.
+
+No application defect was reproduced in this round, so no production code or cache version changed. The strict validator remained enabled throughout; no endpoint clamping, marker injection or heuristic substitution was used to make results pass.

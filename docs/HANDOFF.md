@@ -1,5 +1,16 @@
 # SoundReader handoff
 
+## Strengthened-prompt replay — latest handoff (2026-11-12)
+
+Replayed unchanged prompt version 4 on Passivki displayed sections 5–7 using exactly ten additional live requests. This supersedes the earlier statement that the strengthened prompt had not been replayed.
+
+- **Bulk `gemini-3.5-flash-lite`:** two complete valid packets, at 15.518 s and 14.487 s; each used 14,102 input tokens, with 4,407 / 3,733 output tokens and zero thought tokens. Six of six section results and eleven scenes passed Zod, all enums, both literal instrumental markers, and exact contiguous endpoints 112 / 169 / 110. Two other attempts returned 503.
+- **Default `gemini-3.8-flash`:** five 503s and one timeout at the 270-second deadline; zero responses suitable for schema or quality assessment. Its existence was confirmed in the prior task, but a direct scene-quality comparison remains blocked by provider availability.
+- **Quality:** bulk tags consistently use eastern_fantasy and broadly plausible battle/crowd labels; cue intensity and scene splitting vary. Section 7 is coarse (one long battle scene), some free-text instruments drift away from Chinese instrumentation, and a few entity names are not literal section-local matches. Structural validity does not establish semantic perfection.
+- **Recommendation:** use Flash-Lite for bulk and provisionally for primary analysis on this key while 3.8 Flash is unavailable. No application defaults or saved settings were changed. See [the complete ledger and comparison](ANALYSIS_BUDGET.md#strengthened-prompt-replay-2026-11-12-local-time).
+- No code fix was needed. All seven checks pass: lint, typecheck, **91 unit tests / 12 files**, build, **6/6** development e2e, **1/1** production e2e, format check. The temporary probe is removed; local key and production-output scans are clean.
+- **Outstanding:** repeat the default-model packet after provider recovery to complete the requested direct quality comparison. The request cap was respected; no validity or token numbers are invented for the default.
+
 ## Live validation and music contract follow-up (2026-11-11)
 
 - `651138e`: simplify the live Gemini wire schema while retaining local bounds; explicit paragraph-end and instrumental markers; S5 recovery regression (reset-deletion mutant killed); S6 BOM removed.
