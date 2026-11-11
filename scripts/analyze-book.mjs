@@ -15,6 +15,7 @@ const { values } = parseArgs({
     tpm: { type: 'string', default: '250000' },
     inspect: { type: 'boolean' },
     reanalyze: { type: 'boolean' },
+    'review-notes': { type: 'string' },
     help: { type: 'boolean' },
   },
 });

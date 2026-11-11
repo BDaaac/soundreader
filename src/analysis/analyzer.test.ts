@@ -24,7 +24,11 @@ test('batch wire schema omits local fields, uses numeric enum and validates orde
   });
   const analyzer = new GeminiAnalyzer('fixture', 'bulk-model');
   const output = await analyzer.analyzeBatch([
-    { chapter, book: { language: 'ru' } },
+    {
+      chapter,
+      book: { language: 'ru' },
+      reviewNotes: 'No insects are described.',
+    },
     { chapter: { ...chapter, hash: 'second' }, book: { language: 'ru' } },
   ]);
   expect(output.map((a) => a?.chapter_id)).toEqual(['local-hash', 'second']);
@@ -33,6 +37,7 @@ test('batch wire schema omits local fields, uses numeric enum and validates orde
   expect(args.model).toBe('bulk-model');
   expect(args.store).toBe(false);
   expect(JSON.parse(args.input).sections[0]).toMatchObject({
+    editorialReview: 'No insects are described.',
     paragraphCount: 2,
     lastParagraph: 1,
   });

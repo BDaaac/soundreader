@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Chapter } from '../core/model';
@@ -97,8 +97,25 @@ test('hard budget persists across restart, cache resumes with rolling context, p
     'section_8_scene_0',
   );
   expect(JSON.stringify(output)).not.toContain('hello world');
-  await runBook({ ...options, budget: '3', sections: '2', reanalyze: true });
+  await writeFile(
+    join(dir, 'review.json'),
+    JSON.stringify({ '2': 'No insects are described.' }),
+  );
+  await runBook({
+    ...options,
+    'review-notes': join(dir, 'review.json'),
+    budget: '3',
+    sections: '2',
+    reanalyze: true,
+  });
   expect(mock.calls).toHaveBeenCalledTimes(3);
+  expect(mock.calls.mock.calls[2][0][0].reviewNotes).toBe(
+    'No insects are described.',
+  );
+  expect(
+    JSON.parse(await readFile(join(dir, 'run-log.json'), 'utf8')).requests[2]
+      .editorialReview,
+  ).toEqual({ '2': 'No insects are described.' });
   expect(
     mock.calls.mock.calls[2][0].map(
       (r: { chapter: Chapter }) => r.chapter.index,

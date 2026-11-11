@@ -11,6 +11,7 @@ export const ANALYZER_VERSION = 'gemini-1';
 export const PROMPT_VERSION = 'ru-editor-context-7';
 export interface AnalyzeRequest {
   context?: StoryContext;
+  reviewNotes?: string;
   chapter: Chapter;
   book: { title?: string; author?: string; language: string };
 }
@@ -100,8 +101,9 @@ export class GeminiAnalyzer implements ChapterAnalyzer {
         system_instruction: systemPrompt,
         input: JSON.stringify({
           referenceOnly: inputs[0]?.context ?? { storySoFar: '', entities: [] },
-          sections: inputs.map(({ chapter }, section) => ({
+          sections: inputs.map(({ chapter, reviewNotes }, section) => ({
             section,
+            ...(reviewNotes ? { editorialReview: reviewNotes } : {}),
             wordCount: chapter.wordCount,
             paragraphCount: chapter.paragraphs.length,
             lastParagraph: chapter.paragraphs.length - 1,

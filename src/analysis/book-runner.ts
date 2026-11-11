@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   readFile,
   writeFile,
@@ -75,6 +76,7 @@ interface Event {
   error?: string;
   retryAfterMs?: number;
   attempt?: number;
+  editorialReview?: Record<string, string>;
 }
 interface State {
   bookHash: string;
@@ -194,6 +196,15 @@ async function execute(options: Record<string, unknown>, out: string) {
     rpd: integer(options.rpd, 'rpd'),
     tpm: integer(options.tpm, 'tpm'),
   };
+  const reviewNotes = options['review-notes']
+    ? z
+        .record(z.string(), z.string().max(2000))
+        .parse(
+          JSON.parse(await readFile(String(options['review-notes']), 'utf8')),
+        )
+    : {};
+  if (options['review-notes'] && !options.reanalyze)
+    throw new RunError('Review notes require explicit --reanalyze.');
   const statePath = join(out, 'run-state.json');
   let state: State;
   try {
@@ -397,6 +408,15 @@ async function execute(options: Record<string, unknown>, out: string) {
       at: now,
       sections: packet.map((c) => c.index + 1),
       estimatedTokens: tokens,
+      ...(options['review-notes']
+        ? {
+            editorialReview: Object.fromEntries(
+              packet
+                .filter((c) => reviewNotes[c.index + 1])
+                .map((c) => [String(c.index + 1), reviewNotes[c.index + 1]]),
+            ),
+          }
+        : {}),
     };
     state.requests.push(event);
     metrics = undefined;
@@ -421,6 +441,7 @@ async function execute(options: Record<string, unknown>, out: string) {
           chapter,
           book: { language: 'ru' },
           context,
+          reviewNotes: reviewNotes[chapter.index + 1],
         })),
       );
       Object.assign(event, metrics, { status: 200, valid: [], invalid: [] });
