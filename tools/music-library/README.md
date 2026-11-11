@@ -258,3 +258,23 @@ removed source leading silence ranges 0-1.97 s and remains internal. There are *
 non-null loops with confidence **0.94175-0.98935**, all outside the 2.5 s baked fades,
 and **26 null loops**, with no fake full-file loop. These are technical detector outputs,
 not human-approved seamless loops. The request ledger remained 76 after the Gemini stop.
+
+## Re-review hardening
+
+Tagging skips a track if its features or CLAP audio layer fails, preserves its prior proposals,
+records the track/layer error, and continues with later files. The final summary includes
+failed_tracks and errors, and the CLI exits 1 if any failed. No LLM request is spent on an
+already failed local track. CLAP model initialization failure stops before any track work;
+an LLM failure still stops further requests. Successful caches remain resumable.
+
+On Windows, keep the checkout and --workdir paths short: ffmpeg preview/processing output
+paths can fail near MAX_PATH (about 260 characters). For example, use a short checkout and
+`soundlib --workdir C:/sl-state ...`; long-path support is not guaranteed by the ffmpeg build.
+Known remaining ingestion edge case: when one of two duplicate paths changes, supersession
+currently retires the original track even if its other copy is unchanged. Use a fresh workdir to rescan
+current sources and review them before processing in that case. Large-library ingestion
+still rereads rows per file and has not been optimized beyond the 300-track target.
+
+Follow-up checks: **39 tests passed**, Ruff check/format clean (27 files), mypy clean
+(17 files); 10 targeted mutation checks killed. Exact commands and remaining limitations
+are in the handoff and review re-review resolution.

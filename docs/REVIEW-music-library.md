@@ -510,3 +510,53 @@ No Blocker, no Major.
 I used the previously installed `python-code-review` checklist (error-handling and context) on the new `errors.py` and the
 `tagging.py` failure paths, which surfaced R-m2 and R-n2. I used `security-fastapi` to re-check `allowed_hosts`: no new
 finding. No new skills installed.
+
+## Re-review resolution (toolkit worker)
+
+R-m1 is covered by behavioural regression tests in test_rereview.py: a real thread and
+independent SQLite connection edit or reject while process is paused; CLAP initialization
+failure must call no features and process zero tracks; simulated encoded Opus measurements
+force corrective gain/re-encoding and reject persistent overshoot; export refuses an
+above-ceiling file before writing; Pydantic rejects low-confidence non-null loops. Tests
+also pin the process fade-range defense, genuine human-edit confidence, and final-field
+source attribution. Tests use fake encodes only to force deterministic codec overshoot;
+the existing real-ffmpeg high-crest test remains in the full suite.
+
+R-m2 follows the coordinator's policy: a local features/CLAP failure skips that track,
+preserves prior proposals and caches, records its error, and continues through the library;
+CLI returns 1 with the final summary. Features failure also skips subsequent CLAP/LLM work
+for that track. Model initialization remains fail-fast, and LLM failures still stop further
+requests. The old mutant that continued after a local error now represents required
+behaviour, so regression coverage instead distinguishes local continuation from LLM
+fail-fast, plus checks the end-of-run nonzero CLI summary.
+
+R-n1 fixed: count processed only when a current approved row actually receives output;
+the concurrent-rejection regression asserts zero applied writes. R-n2 fixed: missing-tool
+RuntimeError is a concise stderr message and exit 1, covered by a CLI test. R-n4 fixed:
+without a machine proposal, approval is not called a human edit and exports confidence 0.
+R-n5 documented: use a short Windows checkout/workdir to avoid ffmpeg MAX_PATH failures.
+R-n3 remains a documented duplicate-alias edge case/performance limitation: changing
+supersession ownership and indexing needs a separate ingestion change, beyond these
+regression/policy fixes. R-n6 is informational reader gain-cap behaviour, unchanged here.
+
+No accuracy campaign or live Gemini requests were run for this re-review task.
+
+Verification for code commit **ab75f24**, run from tools/music-library:
+
+| Command | Result |
+|---|---|
+| `uv run pytest -q` | **39 passed**, 25.88 s; one existing upstream Starlette deprecation warning |
+| `uv run ruff check src tests scripts` | All checks passed |
+| `uv run ruff format --check src tests scripts` | 27 files already formatted |
+| `uv run mypy src scripts` | No issues in 17 source/script files |
+| `git diff --check` | Clean |
+
+Isolated-copy mutation verification: baseline **15/15** new behavioural cases passed;
+**10/10** targeted mutations were killed, covering the nine original survivor areas and
+both merge/export source-attribution paths. The local-error continuation mutant is
+intentionally retired by R-m2; LLM continuation remains a failure and is killed instead.
+Exact replacements, selected tests, exit codes and baseline output are recorded in
+`tools/music-library/reports/rereview-mutations.json`. The temporary runner/copies/logs
+remain gitignored under output; production files were never mutated during this check.
+No live API request or 48-track accuracy/pipeline campaign was run; real ffmpeg synthetic
+integration tests are part of the full suite. R-m1 and R-m2 are closed under the new policy.

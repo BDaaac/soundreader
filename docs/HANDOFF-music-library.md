@@ -177,3 +177,46 @@ removed source leading silence ranges 0-1.97 s and remains internal. There are *
 non-null loops with confidence **0.94175-0.98935**, all outside the 2.5 s baked fades,
 and **26 null loops**, with no fake full-file loop. These are technical detector outputs,
 not human-approved seamless loops. The request ledger remained 76 after the Gemini stop.
+
+## Re-review follow-up (task_c81ef27697b1)
+
+The coordinator requested closing the regression gaps before merge and chose continuation
+past local undecodable files. test_rereview.py now covers concurrent processing vs review
+with independent SQLite connections and synchronization events, startup fail-fast before
+any feature work, local-error continuation with a nonzero CLI summary, LLM request fail-fast,
+Opus remeasurement/correction and persistent-overshoot rejection, export TP guard, loop
+confidence floor/fade bounds, human-edit confidence and source attribution. Existing real
+ffmpeg tests remain; forced overshoot is simulated deterministically at the encoder boundary.
+No source audio, live Gemini or accuracy campaign was used for this follow-up.
+
+Small fixes: processing counts only committed outputs after concurrent approval checks;
+CLI tool-preflight failures print concise stderr without tracebacks; approval with no machine
+proposal no longer claims human-edited confidence. README documents short Windows paths.
+The duplicate-alias supersession/large-library ingestion issue R-n3 remains documented for
+a dedicated ingestion change; reader gain capping R-n6 remains informational and unchanged.
+
+Tag result tracks counts successful tracks; failed_tracks counts per-track layer failures,
+with track ID and layer in errors. Local features/CLAP failure skips remaining layers for
+that track and continues; final CLI exit is 1. A CLAP model-load error stops before any
+track, and an LLM failure still stops requests. Existing proposals and successful caches
+are retained. This intentionally replaces the earlier stop-on-any-track-error policy.
+
+Verification for code commit **ab75f24**, run from tools/music-library:
+
+| Command | Result |
+|---|---|
+| `uv run pytest -q` | **39 passed**, 25.88 s; one existing upstream Starlette deprecation warning |
+| `uv run ruff check src tests scripts` | All checks passed |
+| `uv run ruff format --check src tests scripts` | 27 files already formatted |
+| `uv run mypy src scripts` | No issues in 17 source/script files |
+| `git diff --check` | Clean |
+
+Isolated-copy mutation verification: baseline **15/15** new behavioural cases passed;
+**10/10** targeted mutations were killed, covering the nine original survivor areas and
+both merge/export source-attribution paths. The local-error continuation mutant is
+intentionally retired by R-m2; LLM continuation remains a failure and is killed instead.
+Exact replacements, selected tests, exit codes and baseline output are recorded in
+`tools/music-library/reports/rereview-mutations.json`. The temporary runner/copies/logs
+remain gitignored under output; production files were never mutated during this check.
+No live API request or 48-track accuracy/pipeline campaign was run; real ffmpeg synthetic
+integration tests are part of the full suite. R-m1 and R-m2 are closed under the new policy.

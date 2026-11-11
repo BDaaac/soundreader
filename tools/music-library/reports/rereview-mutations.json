@@ -1,0 +1,98 @@
+{
+  "scope": "Isolated source copy; no production edits, audio or Gemini requests",
+  "baseline": "...............                                                          [100%]\n15 passed in 4.69s\n",
+  "mutants": [
+    {
+      "name": "unfiltered_merge_sources",
+      "module": "tagging.py",
+      "old": "            if any(layer.get",
+      "new": "            if True or any(layer.get",
+      "test_selection": "weighted_merge",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "fade_guard",
+      "module": "process.py",
+      "old": "if loop is not None and not (fade <= loop[0] < loop[1] <= duration - fade):",
+      "new": "if False:",
+      "test_selection": "encoded_peak",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "confidence_floor",
+      "module": "models.py",
+      "old": "if self.loop is not None and self.loop_confidence < 0.94:",
+      "new": "if False:",
+      "test_selection": "loop_confidence_floor",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "stale_process_snapshot",
+      "module": "process.py",
+      "old": "store.update(item[\"id\"], patch)",
+      "new": "stale = dict(next(t for t in tracks if t[\"id\"] == item[\"id\"]))\n            patch(stale)\n            store.save(stale)",
+      "test_selection": "review_during_processing",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "clap_init_degradation",
+      "module": "tagging.py",
+      "old": "            return summary",
+      "new": "            pass",
+      "test_selection": "clap_init_failure",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "llm_failure_continues",
+      "module": "tagging.py",
+      "old": "            if name == \"llm\":\n                break",
+      "new": "            if False:\n                break",
+      "test_selection": "llm_failure",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "no_peak_correction",
+      "module": "process.py",
+      "old": "if true_peak <= -2:",
+      "new": "if True:",
+      "test_selection": "encoded_peak",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "no_export_peak_guard",
+      "module": "export.py",
+      "old": "if processed.get(\"true_peak_dbtp\", 0) > -2:",
+      "new": "if False:",
+      "test_selection": "export_rejects_over",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "no_human_edit_confidence",
+      "module": "export.py",
+      "old": "if track.get(\"human_edited\") and not track.get(\"simulated_review\")",
+      "new": "if False",
+      "test_selection": "export_human_edit",
+      "exit_code": 1,
+      "killed": true
+    },
+    {
+      "name": "unfiltered_sources",
+      "module": "export.py",
+      "old": "                    if any(",
+      "new": "                    if True or any(",
+      "test_selection": "export_human_edit",
+      "exit_code": 1,
+      "killed": true
+    }
+  ],
+  "policy": "Old local-error continuation survivor is now required behaviour; test instead guards LLM fail-fast",
+  "tested_commit": "ab75f24"
+}
