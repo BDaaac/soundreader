@@ -27,8 +27,8 @@ test('batch wire schema omits local fields, uses numeric enum and validates orde
     { chapter, book: { language: 'ru' } },
     { chapter: { ...chapter, hash: 'second' }, book: { language: 'ru' } },
   ]);
-  expect(output.map((a) => a.chapter_id)).toEqual(['local-hash', 'second']);
-  expect(output[0].scenes[0].word_count).toBe(2);
+  expect(output.map((a) => a?.chapter_id)).toEqual(['local-hash', 'second']);
+  expect(output[0]?.scenes[0].word_count).toBe(2);
   const args = create.mock.calls[0][0];
   expect(args.model).toBe('bulk-model');
   expect(args.store).toBe(false);
@@ -47,10 +47,39 @@ test('batch wire schema omits local fields, uses numeric enum and validates orde
       ],
     }),
   });
+  const reordered = await analyzer.analyzeBatch([
+    { chapter, book: { language: 'ru' } },
+    { chapter: { ...chapter, hash: 'second' }, book: { language: 'ru' } },
+  ]);
+  expect(reordered.map((a) => a?.chapter_id)).toEqual(['local-hash', 'second']);
+});
+test('N3: one invalid or missing section does not discard other valid sections; timeout scales', async () => {
+  const good = neutralAnalysis(chapter);
+  const bad = structuredClone(good);
+  bad.scenes[0].end_paragraph = 100;
+  create.mockResolvedValue({
+    output_text: JSON.stringify({
+      sections: [
+        { section: 0, analysis: good },
+        { section: 1, analysis: bad },
+        { section: 3, analysis: good },
+      ],
+    }),
+  });
+  const inputs = Array.from({ length: 4 }, (_, i) => ({
+    chapter: { ...chapter, hash: `h${i}` },
+    book: { language: 'ru' },
+  }));
+  const result = await new GeminiAnalyzer('fixture', 'm').analyzeBatch(inputs);
+  expect(result.map((a) => a?.chapter_id)).toEqual([
+    'h0',
+    undefined,
+    undefined,
+    'h3',
+  ]);
+  expect(create.mock.lastCall?.[1].timeout).toBe(360000);
+  create.mockResolvedValue({ output_text: 'truncated json' });
   await expect(
-    analyzer.analyzeBatch([
-      { chapter, book: { language: 'ru' } },
-      { chapter, book: { language: 'ru' } },
-    ]),
+    new GeminiAnalyzer('fixture', 'm').analyzeBatch(inputs),
   ).rejects.toBeInstanceOf(InvalidAnalysis);
 });

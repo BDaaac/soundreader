@@ -33,7 +33,8 @@ export class Database extends Dexie {
       attempts: number;
       due: number;
       model: string;
-      status: 'pending' | 'done';
+      status: 'pending' | 'done' | 'blocked';
+      retrySingle?: boolean;
       validationFailures: number;
     },
     string

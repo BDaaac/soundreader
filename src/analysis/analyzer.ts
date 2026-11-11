@@ -29,7 +29,7 @@ export interface ChapterAnalyzer {
   analyzeBatch?(
     inputs: AnalyzeRequest[],
     signal?: AbortSignal,
-  ): Promise<Analysis[]>;
+  ): Promise<(Analysis | undefined)[]>;
   analyze(input: AnalyzeRequest, signal?: AbortSignal): Promise<Analysis>;
 }
 export const cacheKey = (chapterHash: string, model: string) =>
@@ -37,6 +37,8 @@ export const cacheKey = (chapterHash: string, model: string) =>
 export const estimatedTokens = (c: Chapter) =>
   c.paragraphs.join('\n').length + 4000; // deliberately conservative for Cyrillic and schema
 export class InvalidAnalysis extends Error {}
+export const packetTimeout = (sections: number) =>
+  90000 * Math.max(1, sections);
 export class GeminiAnalyzer implements ChapterAnalyzer {
   readonly id = 'gemini';
   readonly version = ANALYZER_VERSION;
@@ -57,7 +59,9 @@ export class GeminiAnalyzer implements ChapterAnalyzer {
     };
   }
   async analyze(input: AnalyzeRequest, signal?: AbortSignal) {
-    return (await this.analyzeBatch([input], signal))[0];
+    const result = (await this.analyzeBatch([input], signal))[0];
+    if (!result) throw new InvalidAnalysis('Invalid section');
+    return result;
   }
   async analyzeBatch(inputs: AnalyzeRequest[], signal?: AbortSignal) {
     const single = inputs.length === 1;
@@ -107,18 +111,22 @@ export class GeminiAnalyzer implements ChapterAnalyzer {
           max_output_tokens: Math.min(65536, 16384 * inputs.length),
         },
       },
-      { signal, timeout: 90000, maxRetries: 0 },
+      { signal, timeout: packetTimeout(inputs.length), maxRetries: 0 },
     );
     try {
       const parsed = JSON.parse(result.output_text ?? '');
       const rows = single
         ? [{ section: 0, analysis: parsed }]
         : parsed.sections;
-      if (!Array.isArray(rows) || rows.length !== inputs.length)
-        throw new Error('Missing sections');
-      return rows.map((row, index) => {
-        if (row.section !== index) throw new Error('Section order mismatch');
-        return validateAnalysis(row.analysis, inputs[index].chapter);
+      if (!Array.isArray(rows)) throw new InvalidAnalysis();
+      return inputs.map(({ chapter }, index) => {
+        const matches = rows.filter((row) => row?.section === index);
+        if (matches.length !== 1) return undefined;
+        try {
+          return validateAnalysis(matches[0].analysis, chapter);
+        } catch {
+          return undefined;
+        }
       });
     } catch {
       throw new InvalidAnalysis('Ответ модели не соответствует схеме сцен.');

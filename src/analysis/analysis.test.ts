@@ -268,3 +268,132 @@ test('Minor 4: RetryInfo is read from SDK JSON message or structured details', (
     1500,
   );
 });
+
+const makeChapters = (length: number) =>
+  Array.from({ length }, (_, index) => ({
+    ...chapter,
+    index,
+    id: `b:${index}`,
+    hash: `h${index}`,
+  }));
+test('N1: TPM gating preserves the first packet across ticks and reloads', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(3);
+  chapters[0].paragraphs = ['x'.repeat(51000)]; // 55k plus 15k + 15k
+  chapters[1].paragraphs = chapters[2].paragraphs = ['x'.repeat(11000)];
+  const batch = vi.fn(
+    async (
+      inputs: Parameters<NonNullable<ChapterAnalyzer['analyzeBatch']>>[0],
+    ) => inputs.map((i) => neutralAnalysis(i.chapter)),
+  );
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  await db.settings.put({
+    key: `usage:${settings.model}`,
+    value: [{ at: 88000, tokens: 30000 }],
+  });
+  const limited = { ...settings, tpm: 100000 };
+  for (let i = 0; i < 20; i++) {
+    await make().step(limited);
+    advance(2000);
+  }
+  expect(batch).not.toHaveBeenCalled();
+  expect((await db.queue.toArray()).map((j) => j.due)).toEqual([0, 0, 0]);
+  advance(8000);
+  await make().step(limited);
+  expect(batch.mock.calls[0][0].map((i) => i.chapter.index)).toEqual([0, 1, 2]);
+});
+test('N3: cache good sections immediately and retry only the invalid section singly after reload', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(4);
+  const batch = vi
+    .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+    .mockResolvedValueOnce([
+      neutralAnalysis(chapters[0]),
+      undefined,
+      neutralAnalysis(chapters[2]),
+      neutralAnalysis(chapters[3]),
+    ])
+    .mockImplementation(async (inputs) =>
+      inputs.map((i) => neutralAnalysis(i.chapter)),
+    );
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  await make().step(settings);
+  expect(await db.analyses.count()).toBe(3);
+  expect(
+    (await db.queue.get(cacheKey('h1', settings.model)))?.validationFailures,
+  ).toBe(0);
+  advance(61000);
+  await make().enqueue(chapters, 0, settings.model);
+  await make().step(settings);
+  expect(batch.mock.calls[1][0].map((i) => i.chapter.index)).toEqual([1]);
+  expect(await db.analyses.count()).toBe(4);
+});
+test.each([
+  new InvalidAnalysis(),
+  Object.assign(new Error('timed out'), { name: 'TimeoutError' }),
+])(
+  'N3: failed packet is split before another request or validation penalty',
+  async (error) => {
+    const { db, make, settings, analyzer, advance } = setup(vi.fn());
+    const chapters = makeChapters(3);
+    const batch = vi
+      .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+      .mockRejectedValueOnce(error)
+      .mockImplementation(async (inputs) =>
+        inputs.map((i) => neutralAnalysis(i.chapter)),
+      );
+    analyzer.analyzeBatch = batch;
+    await db.chapters.bulkPut(chapters);
+    await make().enqueue(chapters, 0, settings.model);
+    await make().step(settings);
+    expect(
+      (await db.queue.toArray()).every(
+        (j) => j.retrySingle && j.validationFailures === 0,
+      ),
+    ).toBe(true);
+    advance(61000);
+    await make().step(settings);
+    advance(61000);
+    await make().step(settings);
+    expect(
+      batch.mock.calls.map(([inputs]) => inputs.map((i) => i.chapter.index)),
+    ).toEqual([[0, 1, 2], [0], [1]]);
+  },
+);
+test('N6: content 400 splits once, blocks only the rejected single section, and continues', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(3);
+  const batch = vi
+    .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+    .mockRejectedValueOnce({ status: 400, message: 'Request too large' })
+    .mockRejectedValueOnce({ status: 400, message: 'Unsupported content' })
+    .mockImplementation(async (inputs) =>
+      inputs.map((i) => neutralAnalysis(i.chapter)),
+    );
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  await make().step(settings);
+  expect(
+    await db.settings.get(`analysisPause:${settings.model}`),
+  ).toBeUndefined();
+  advance(61000);
+  await make().step(settings);
+  advance(61000);
+  await make().step(settings);
+  expect(
+    batch.mock.calls.map(([inputs]) => inputs.map((i) => i.chapter.index)),
+  ).toEqual([[0, 1, 2], [0], [1]]);
+  expect((await db.queue.get(cacheKey('h0', settings.model)))?.status).toBe(
+    'blocked',
+  );
+  expect(await db.analyses.get(cacheKey('h1', settings.model))).toBeDefined();
+  await make().reanalyze(chapters[0], settings.model);
+  expect((await db.queue.get(cacheKey('h0', settings.model)))?.status).toBe(
+    'pending',
+  );
+});

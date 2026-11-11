@@ -6,6 +6,7 @@ import {
   estimatedTokens,
   GeminiAnalyzer,
   InvalidAnalysis,
+  packetTimeout,
   type ChapterAnalyzer,
 } from './analyzer';
 import { type Analysis } from './schema';
@@ -131,6 +132,7 @@ export class AnalysisQueue {
           due: old?.due ?? 0,
           model,
           status: old?.status ?? 'pending',
+          retrySingle: old?.retrySingle,
         });
       }
       const changed = [...jobs.values()].filter(
@@ -200,10 +202,11 @@ export class AnalysisQueue {
       settings.tpm,
       analyzer.capabilities.maxInputTokens,
     );
-    if (analyzer.analyzeBatch)
+    if (analyzer.analyzeBatch && !job.retrySingle)
       for (const next of jobs.slice(1)) {
         const last = batch[batch.length - 1];
         if (
+          next.retrySingle ||
           next.bookId !== job.bookId ||
           next.priority !== last.job.priority + 1 ||
           batch.length >= 8
@@ -231,7 +234,7 @@ export class AnalysisQueue {
     }
     const due = nextAllowed(usage, tokens, settings, now);
     if (due > now) {
-      await this.database.queue.update(job.key, { due });
+      await this.database.settings.put({ key: cooldownKey, value: due });
       await this.database.settings.put({
         key: 'analysisStatus',
         value: `Пауза до ${new Date(due).toLocaleTimeString('ru')}: лимит запросов.`,
@@ -244,7 +247,9 @@ export class AnalysisQueue {
       value: [...usage, { at: now, tokens }],
     });
     for (const item of batch)
-      await this.database.queue.update(item.job.key, { due: now + 120000 });
+      await this.database.queue.update(item.job.key, {
+        due: now + packetTimeout(batch.length) + 30000,
+      });
     try {
       await this.database.settings.put({
         key: 'analysisStatus',
@@ -258,16 +263,31 @@ export class AnalysisQueue {
         ? await analyzer.analyzeBatch(inputs, signal)
         : [await analyzer.analyze(inputs[0], signal)];
       if (signal?.aborted) return;
-      if (results.length !== batch.length) throw new InvalidAnalysis();
-      for (const [i, item] of batch.entries())
-        await this.finish(item.job.key, item.chapter, results[i], 'gemini');
+      for (const [i, item] of batch.entries()) {
+        const result = results[i];
+        if (result)
+          await this.finish(item.job.key, item.chapter, result, 'gemini');
+        else await this.invalidSection(item.job, batch.length, this.now());
+      }
+      if (results.some((r) => !r) || results.length < batch.length)
+        await this.database.settings.put({
+          key: 'analysisStatus',
+          value:
+            'Часть разделов сохранена. Некорректные разделы будут повторены отдельно.',
+        });
     } catch (e) {
       if (signal?.aborted) return;
       const status =
         typeof e === 'object' && e !== null && 'status' in e
           ? Number(e.status)
           : 0;
-      if ([400, 401, 403, 404].includes(status)) {
+      if (
+        [401, 403, 404].includes(status) ||
+        (status === 400 &&
+          /API_KEY_INVALID|API key not valid|invalid api.?key/i.test(
+            JSON.stringify(e) + (e instanceof Error ? e.message : ''),
+          ))
+      ) {
         await this.database.settings.put({
           key: 'analysisStatus',
           value: `Анализ остановлен (HTTP ${status}). Проверьте API-ключ, доступ и имя модели в настройках. Автоповтор отключён до изменения настроек.`,
@@ -278,17 +298,32 @@ export class AnalysisQueue {
           await this.database.queue.update(item.job.key, { due: 0 });
         return;
       }
-      if (e instanceof InvalidAnalysis) {
+      if (status === 400) {
         for (const item of batch)
           await this.database.queue.update(item.job.key, {
-            validationFailures: item.job.validationFailures + 1,
-            due: now + (item.job.validationFailures >= 1 ? 86400000 : 60000),
+            retrySingle: true,
+            due: 0,
+            status: batch.length > 1 ? 'pending' : 'blocked',
           });
+        await this.database.settings.put({
+          key: 'analysisStatus',
+          value:
+            batch.length > 1
+              ? 'Пакет отклонён (HTTP 400). Повторим разделы отдельно; при необходимости уменьшите бюджет пакета.'
+              : 'Раздел отклонён (HTTP 400). Проверьте текст и бюджет пакета, затем нажмите «Проанализировать заново». Остальная очередь продолжится.',
+        });
+        return;
+      }
+      if (e instanceof InvalidAnalysis) {
+        for (const item of batch)
+          await this.invalidSection(item.job, batch.length, this.now());
       } else {
-        const retryAt = now + backoff(job.attempts, retryAfter(e, now));
+        const retryAt =
+          this.now() + backoff(job.attempts, retryAfter(e, this.now()));
         for (const item of batch)
           await this.database.queue.update(item.job.key, {
             attempts: item.job.attempts + 1,
+            retrySingle: batch.length > 1 || item.job.retrySingle,
             due: retryAt,
           });
         await this.database.settings.put({ key: cooldownKey, value: retryAt });
@@ -301,6 +336,17 @@ export class AnalysisQueue {
             : 'Анализ временно недоступен. Повтор запланирован.',
       });
     }
+  }
+  private async invalidSection(
+    job: { key: string; validationFailures: number },
+    size: number,
+    now: number,
+  ) {
+    await this.database.queue.update(job.key, {
+      retrySingle: true,
+      validationFailures: job.validationFailures + (size === 1 ? 1 : 0),
+      due: now + (size === 1 && job.validationFailures >= 1 ? 86400000 : 60000),
+    });
   }
   async reanalyze(chapter: Chapter, model: string) {
     const key = cacheKey(chapter.hash, model);
