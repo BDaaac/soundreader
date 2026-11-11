@@ -1,5 +1,56 @@
 # SoundReader handoff
 
+## Live validation and music contract follow-up (2026-11-11)
+
+- `651138e`: simplify the live Gemini wire schema while retaining local bounds; explicit paragraph-end and instrumental markers; S5 recovery regression (reset-deletion mutant killed); S6 BOM removed.
+- `202d107`: preserve ambient file loudness, apply only user bus gain, advance one-shot BGM/ambient files, and test intro_skip 0 plus matcher selection. MUSIC_CONTRACT was copied verbatim from the music-library worktree.
+- Ambient voice normalization is unity (no +6 dB toward the BGM reference); master and ambient gain settings still apply. No-repeat rules can leave BGM silent if no next eligible track exists.
+- All seven checks are recorded below; S4 remains the previously accepted optional TXT backlog item.
+
+## Live Gemini validation (2026-11-11)
+
+Used the ignored local key through a throw-away Vite SSR runner reusing the real EPUB parser, GeminiAnalyzer, and local Zod/coverage validation. No key, book prose, or raw provider response was saved. Displayed sections **5–7** (zero-based indices 4–6) contain 113/170/111 paragraphs and 1,607/1,857/1,781 words, respectively, in the 2,061-section EPUB.
+
+**Exactly 10 HTTP requests** were spent, including one model lookup; automatic SDK retries were disabled. The authenticated model lookup returned HTTP 200 and `models/gemini-3.8-flash`, confirming the configured default exists on this key. Its analysis requests were overloaded; default-model analysis quality is therefore not verified. No default model was silently changed.
+
+| Request | Model / operation                                  | Result                                     | Latency      | Input / output / thought tokens |
+| ------- | -------------------------------------------------- | ------------------------------------------ | ------------ | ------------------------------- |
+| 1       | 3.8 Flash, sections 5–7                            | 503 overload                               | 52.605 s     | Not returned                    |
+| 2       | 3.8 Flash, sections 5–7                            | 503 overload                               | 4.464 s      | Not returned                    |
+| 3       | 3.8 Flash model lookup                             | 200, model exists                          | Not measured | Not applicable                  |
+| 4       | 3.5 Flash-Lite, sections 5–7, original wire schema | 400: too many constraint states            | 1.700 s      | Not returned                    |
+| 5       | 3.5 Flash-Lite, simplified wire schema             | 503 overload                               | 4.655 s      | Not returned                    |
+| 6       | 3.8 Flash, simplified wire schema                  | 503 overload                               | 1.389 s      | Not returned                    |
+| 7       | 3.5 Flash, sections 5–7                            | 200; section 7 valid, 5–6 rejected locally | 49.223 s     | 13,997 / 6,865 / 3,657          |
+| 8       | 3.5 Flash, retry only 5–6                          | 503 overload                               | 1.132 s      | Not returned                    |
+| 9       | 3.5 Flash-Lite, retry only 5–6                     | 200; both valid                            | 6.678 s      | 9,614 / 2,681 / 0               |
+| 10      | 3.5 Flash-Lite, full sections 5–7                  | 200; all rejected locally                  | 10.607 s     | 13,997 / 4,308 / 0              |
+
+The provider accepted the simplified schema on both Flash and Flash-Lite. Numeric enum values remained enforced, including intensity 1–3. Large nested range/length bounds caused the real provider error (review Minor 2); those bounds now stay in strict local Zod validation instead of the wire constraint graph. Prompt version 4 avoids sharing prior prompt caches.
+
+All three target sections eventually produced individually valid analyses across requests 7 and 9. Valid scenes respected closed enums, full paragraph coverage and instrumental-only validation. Six returned names were checked locally against the source (case-insensitive), with all present: Сюй Сяошоу, Су Цяньцянь, Жао Иньинь, Сяо ЦиСю, Цю Вэй, Сцена Выплывающих Облаков. This is a small smoke test, not an accuracy benchmark.
+
+Sanitized scene excerpt from validated section 6; no book prose:
+
+```json
+{
+  "scene_id": "s1_1",
+  "start_paragraph": 42,
+  "end_paragraph": 169,
+  "cue": "battle",
+  "intensity": 2,
+  "setting": "eastern_fantasy",
+  "ambient": "crowd",
+  "entities": [{ "kind": "character", "name": "Сюй Сяошоу", "dominance": 0.8 }]
+}
+```
+
+**Remaining live limitation:** the final full-packet repetition still failed local validation: missing literal instrumental markers and inclusive end indices equal to paragraph counts (170 and 111). Invalid results were not accepted or cached. The final prompt now explicitly requires the literal English `vocals`/`lyrics` markers and supplies each section's last valid inclusive index; regression tests cover the request instructions and rejection of invalid responses. The ten-request ceiling prevented a live replay of this last prompt change. Reliability of a complete three-section packet and analysis on the default 3.8 Flash remain unverified.
+
+### Final checks for live-validation follow-up
+
+All seven commands pass: lint, typecheck, test (**91 tests / 12 files**), build, test:e2e (**6/6**), test:e2e:prod (**1/1**), format:check. The production output was scanned against the actual local key without printing it: no match. The key remains ignored and untracked; the throw-away runner was deleted. MUSIC_CONTRACT.md is byte-identical to the music-library worktree at handoff.
+
 ## Fourth review remediation — latest handoff (2026-11-11)
 
 Commit `7d25d87` fixes S1/S2 and closes the five S3 test gaps. This section supersedes earlier descriptions of timeout and HTTP 400 handling; the authoritative finding table is [Re-review 3 resolution](REVIEW.md#re-review-3-resolution-2026-11-11).
