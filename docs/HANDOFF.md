@@ -1,5 +1,41 @@
 # SoundReader handoff
 
+## Review remediation ? current handoff (2026-11-11)
+
+This section supersedes the earlier implementation checkpoints below. The independent review remains intact in [REVIEW.md](REVIEW.md); its new **Resolution** section contains a per-finding status table for all 26 findings, including the reason for the one partially rejected Minor proposal.
+
+| Commit                                       | Scope                                                                                                                                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `f2a4e1e`                                    | B2, M1/M2: forward-only bounded section packets, persistent configuration pause/refund, no final heuristics, reanalysis, local identity/counts, separate bulk model and official quota research |
+| `cb8219f`                                    | B1, M3?M6: serialized slow transitions, explicit palettes, setting-safe matching/motifs, streamed long/ambient audio, 64 MiB PCM cache and lookahead preparation                                |
+| `b6248a4`                                    | M7/M8: TXT paragraphs/headings/anchor restoration, host and iframe keyboard paging, TOC focus, XHTML standards mode, production CSP and contrast                                                |
+| Documentation commit containing this section | Resolution matrix, final verification and remaining limits                                                                                                                                      |
+
+Final checks after the implementation commits:
+
+| Command                 | Result                                                                                          |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `npm run lint`          | PASS                                                                                            |
+| `npm run typecheck`     | PASS                                                                                            |
+| `npm test`              | PASS: **62 tests in 12 files**; all 2 Blockers and 8 Majors have regressions                    |
+| `npm run build`         | PASS: 45 PWA precache entries, main JS 485.51 kB uncompressed                                   |
+| `npm run test:e2e`      | PASS: **5/5**, including 1.5-second audio decoding, host/iframe keyboard paging and TXT restore |
+| `npm run test:e2e:prod` | PASS: **1/1**, imported EPUB reload/navigation offline under production CSP                     |
+| `npm run format:check`  | PASS                                                                                            |
+| `git diff --check`      | PASS                                                                                            |
+
+Unit count includes new regressions and removal of three tests for deleted, unused chunk/matcher/null-source code. Nothing is skipped. Provider e2e fixtures now return batched section arrays; a separate SDK-boundary unit test verifies missing local fields, numeric-enum wire schema, output budget, section order and client-assigned identities.
+
+**Budget:** [ANALYSIS_BUDGET.md](ANALYSIS_BUDGET.md) records the current official Google links and calculations for 2,061 sections. Defaults remain conservative at 20 requests/day; packets contain up to 8 consecutive upcoming sections within a 100,000 estimated-input-token budget and TPM. A separate bulk-model field offers current Flash-Lite models. Google's public docs now send users to project-specific AI Studio limits, so a highest-RPD free-tier model or a guaranteed 1,000 RPD could not honestly be asserted. Flash-Lite 3.5's free standard-tier availability and 1,048,576/65,536 input/output limits were verified. The user must read their project RPD before increasing the app limit.
+
+**Recovery:** 400/401/403/404 pauses are stored under `analysisPause:<model>` using a configuration hash; key/model/batch-budget changes allow retry, while timers/reloads cannot. Local reservation is refunded for those statuses. Prompt version **ru-music-contract-3** avoids reuse of old poisoned caches; previous data is retained. Reanalysis clears only the selected section's analysis/scenes and requeues it. Correct an invalid configuration first. Consent can be revoked, and Settings no longer persists a DEV environment key as a side effect.
+
+**Remaining limits:** no configured key was present (`.env`, `.env.local` and both key environment variables absent), so no live model quality/schema call was made. No new private-book benchmark or real-music curation assessment is claimed. Streaming segment loops use media timeupdate and are not sample-accurate. Minor 7's full lazy-text storage/renderer migration was rejected for this patch pending retained-heap attribution; changed-row queue writes and reactive palette caching were implemented, but complete chapter text remains resident while reading. Next-scene short-track preparation is probabilistic because final matching remains weighted; cross-chapter audio preparation remains future work.
+
+The earlier sections below are historical evidence from the original handoff, not current behavior claims.
+
+---
+
 Date: 2026-11-11. Branch: `mvp`. Worktree: `C:/Users/Димаш/orca/workspaces/pet-project/mvp`. No merge, rebase or push was performed. The coordinator requested a Claude Code review after this handoff.
 
 ## Start here
