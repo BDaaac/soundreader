@@ -7,7 +7,10 @@ export default defineConfig({
       name: 'development-csp',
       apply: 'serve',
       transformIndexHtml: (html) =>
-        html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''),
+        html.replace(
+          /<meta\s+http-equiv="Content-Security-Policy"[^>]*>/gi,
+          '',
+        ),
     },
     react(),
     VitePWA({

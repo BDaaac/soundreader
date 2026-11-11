@@ -6,6 +6,9 @@ test('EPUB import, pagination, chapter navigation and reload restore position', 
   page,
 }) => {
   await page.goto('/');
+  await expect(
+    page.locator('meta[http-equiv="Content-Security-Policy"]'),
+  ).toHaveCount(0);
   await page.getByLabel('Добавить книгу').setInputFiles({
     name: 'fixture.epub',
     mimeType: 'application/epub+zip',

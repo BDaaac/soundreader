@@ -5,6 +5,9 @@ test('production PWA reads an imported EPUB after an offline reload', async ({
   context,
 }) => {
   await page.goto('/');
+  await expect(
+    page.locator('meta[http-equiv="Content-Security-Policy"]'),
+  ).toHaveCount(1);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
