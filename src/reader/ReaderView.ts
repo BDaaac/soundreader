@@ -1,4 +1,5 @@
-﻿import type { Book, Chapter, Position } from '../core/model';
+import { pageKey } from './keyboard';
+import type { Book, Chapter, Position } from '../core/model';
 import { normalize, textBlocks } from '../core/text';
 import { repository } from '../storage/repository';
 export type Theme = 'light' | 'dark' | 'sepia';
@@ -68,8 +69,13 @@ export class FoliateReader implements ReaderView {
       section.load = async () => {
         if (safeUrl) return safeUrl;
         const original = await load();
-        const text = await (await fetch(original)).text();
-        const doc = new DOMParser().parseFromString(text, 'text/html');
+        const response = await fetch(original);
+        const text = await response.text();
+        const xhtml =
+          response.headers.get('content-type')?.includes('xhtml') ||
+          /xmlns=["']http:\/\/www.w3.org\/1999\/xhtml/.test(text);
+        const mime = xhtml ? 'application/xhtml+xml' : 'text/html';
+        const doc = new DOMParser().parseFromString(text, mime);
         doc
           .querySelectorAll(
             'script,iframe,object,embed,form,base,meta[http-equiv]',
@@ -82,13 +88,26 @@ export class FoliateReader implements ReaderView {
               /^\s*(javascript|vbscript):/i.test(attr.value)
             )
               el.removeAttribute(attr.name);
-        const meta = doc.createElement('meta');
-        meta.httpEquiv = 'Content-Security-Policy';
-        meta.content =
-          "default-src 'none'; img-src blob: data:; style-src 'unsafe-inline' blob:; font-src blob: data:; script-src 'none'; connect-src 'none'; form-action 'none'";
+        const meta = doc.createElementNS(
+          'http://www.w3.org/1999/xhtml',
+          'meta',
+        );
+        meta.setAttribute('http-equiv', 'Content-Security-Policy');
+        meta.setAttribute(
+          'content',
+          "default-src 'none'; img-src blob: data:; style-src 'unsafe-inline' blob:; font-src blob: data:; script-src 'none'; connect-src 'none'; form-action 'none'",
+        );
         doc.head.prepend(meta);
         safeUrl = URL.createObjectURL(
-          new Blob([doc.documentElement.outerHTML], { type: 'text/html' }),
+          new Blob(
+            [
+              '<!DOCTYPE html>' +
+                (xhtml
+                  ? new XMLSerializer().serializeToString(doc.documentElement)
+                  : doc.documentElement.outerHTML),
+            ],
+            { type: mime },
+          ),
         );
         this.urls.push(safeUrl);
         return safeUrl;
@@ -98,6 +117,18 @@ export class FoliateReader implements ReaderView {
     this.view = view;
     host.replaceChildren(view);
     view.addEventListener('external-link', (e) => e.preventDefault());
+    view.addEventListener('load', (event) => {
+      const { doc } = (event as CustomEvent<{ doc: Document }>).detail;
+      doc.addEventListener('keydown', (key) => {
+        const direction = pageKey(key);
+        if (direction) {
+          key.preventDefault();
+          void this[direction]().catch(() => {});
+        }
+      });
+    });
+    let previousParagraph = position?.paragraph ?? 0;
+    let previousChapter = position?.chapter ?? 0;
     view.addEventListener('relocate', (e) => {
       const detail = (
         e as CustomEvent<{
@@ -122,12 +153,23 @@ export class FoliateReader implements ReaderView {
         prefix.setEnd(range.startContainer, range.startOffset);
         offset = normalize(prefix.toString()).length;
         const text = normalize(blocks[containing].textContent ?? '');
+        const matches = ps
+          .map((p, i) => (p === text ? i : -1))
+          .filter((i) => i >= 0);
         paragraph =
-          ps[containing] === text ? containing : Math.max(0, ps.indexOf(text));
+          ps[containing] === text
+            ? containing
+            : matches.length === 1
+              ? matches[0]
+              : chapter === previousChapter
+                ? previousParagraph
+                : 0;
       } else {
         const visible = blocks.findIndex((el) => range.intersectsNode(el));
         paragraph = Math.max(0, visible);
       }
+      previousParagraph = paragraph;
+      previousChapter = chapter;
       onPosition({
         bookId: book.id,
         chapter,

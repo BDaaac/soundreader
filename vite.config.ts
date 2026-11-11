@@ -3,6 +3,12 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   plugins: [
+    {
+      name: 'development-csp',
+      apply: 'serve',
+      transformIndexHtml: (html) =>
+        html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''),
+    },
     react(),
     VitePWA({
       registerType: 'prompt',

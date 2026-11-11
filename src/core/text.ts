@@ -12,9 +12,11 @@ export async function hash(text: string) {
   ).join('');
 }
 export function paragraphs(text: string): string[] {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n\s*\n/)
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  const blank = lines.filter((line) => !line.trim()).length;
+  return normalized
+    .split(blank < lines.length / 5 ? /\n/ : /\n\s*\n/)
     .map(normalize)
     .filter(Boolean);
 }
@@ -30,38 +32,29 @@ export function splitTxt(text: string) {
   const result: { title: string; paragraphs: string[] }[] = [];
   let title = 'Начало',
     buffer: string[] = [];
+  let heading = false;
   const flush = () => {
     const ps = paragraphs(buffer.join('\n'));
+    if (heading) ps.unshift(title);
     if (ps.length) result.push({ title, paragraphs: ps });
     buffer = [];
   };
   for (const line of lines) {
     if (
-      /^\s*(?:глава|часть|chapter|part)\s+(?:\d+|[ivxlcdm]+)(?:\s|[.:—-]|$)/iu.test(
+      line.trim().length <= 100 &&
+      /^\s*(?:глава|часть|chapter|part)\s+(?:\d+|[ivxlcdm]+|первая|вторая|третья|четвёртая|пятая|шестая|седьмая|восьмая|девятая|десятая)(?:\s|[.:—-]|$)/iu.test(
         line,
       )
     ) {
       flush();
       title = normalize(line);
+      heading = true;
+      continue;
     }
     buffer.push(line);
   }
   flush();
   return result;
-}
-export function chunkParagraphs(ps: string[], targetWords = 1500) {
-  const chunks: { start: number; end: number; wordCount: number }[] = [];
-  let start = 0,
-    count = 0;
-  ps.forEach((p, i) => {
-    count += words(p);
-    if (count >= targetWords || i === ps.length - 1) {
-      chunks.push({ start, end: i, wordCount: count });
-      start = i + 1;
-      count = 0;
-    }
-  });
-  return chunks;
 }
 // Used both in the worker's XML DOM and the rendered document: nested blocks count once.
 export function textBlocks(root: ParentNode): Element[] {

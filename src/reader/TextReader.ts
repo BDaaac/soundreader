@@ -102,9 +102,9 @@ export class TextReader implements ReaderView {
         ) / this.stride,
       );
     }
-    this.show(lastPage ? this.pages - 1 : target);
+    this.show(lastPage ? this.pages - 1 : target, !lastPage);
   }
-  private show(page: number) {
+  private show(page: number, preserveAnchor = false) {
     if (!this.flow || !this.viewport || !this.book) return;
     this.page = Math.max(0, Math.min(page, this.pages - 1));
     this.flow.style.transform = `translateX(${-this.page * this.stride}px)`;
@@ -134,6 +134,10 @@ export class TextReader implements ReaderView {
       }
       offset = low;
       break;
+    }
+    if (preserveAnchor) {
+      paragraph = this.paragraph;
+      offset = this.offset;
     }
     this.paragraph = paragraph;
     this.offset = offset;

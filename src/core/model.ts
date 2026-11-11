@@ -8,7 +8,6 @@ export interface Chapter {
   paragraphs: string[];
   hash: string;
   wordCount: number;
-  chunks: { start: number; end: number; wordCount: number }[];
 }
 export interface Book {
   id: string;

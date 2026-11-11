@@ -1,3 +1,4 @@
+import { pageKey } from './reader/keyboard';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, repository } from './storage/repository';
@@ -28,6 +29,7 @@ export function App() {
     });
   }, []);
   const open = (b: Book) => {
+    setError('');
     setBook(b);
     void repository.setSetting('lastBook', b.id);
   };
@@ -49,6 +51,7 @@ export function App() {
         <button
           className="brand"
           onClick={() => {
+            setError('');
             setBook(undefined);
             void repository.setSetting('lastBook', '');
           }}
@@ -182,13 +185,30 @@ function Reading({
       void repository.setSetting('reader', { font, theme });
     }
   }, [font, theme, ready]);
+  useEffect(() => {
+    document
+      .querySelector('.toc [aria-current]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [position?.chapter]);
   const action = (kind: 'next' | 'prev') => {
     void adapter.current?.[kind]().catch(() =>
       onError('Не удалось перейти на страницу.'),
     );
   };
   return (
-    <main className={`reading theme-${theme}`}>
+    <main
+      className={`reading theme-${theme}`}
+      onKeyDown={(event) => {
+        const direction = pageKey(event.nativeEvent);
+        if (direction) {
+          event.preventDefault();
+          action(direction);
+        }
+      }}
+    >
+      <a className="skip-link" href="#reader-text">
+        К тексту
+      </a>
       <aside className="toc">
         <h2>{book.title}</h2>
         <p>{book.author}</p>
@@ -196,6 +216,28 @@ function Reading({
         <nav aria-label={t('chapters')}>
           {chapters.map((c) => (
             <button
+              tabIndex={c.index === (position?.chapter ?? 0) ? 0 : -1}
+              onKeyDown={(event) => {
+                const buttons = Array.from(
+                  event.currentTarget.parentElement!.querySelectorAll('button'),
+                );
+                const next =
+                  event.key === 'ArrowDown'
+                    ? c.index + 1
+                    : event.key === 'ArrowUp'
+                      ? c.index - 1
+                      : event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? buttons.length - 1
+                          : undefined;
+                if (next !== undefined) {
+                  event.preventDefault();
+                  buttons[
+                    Math.max(0, Math.min(buttons.length - 1, next))
+                  ]?.focus();
+                }
+              }}
               aria-current={
                 c.index === position?.chapter ? 'location' : undefined
               }
@@ -233,7 +275,13 @@ function Reading({
           </select>
         </div>
         {!ready && <p role="status">{t('loading')}</p>}
-        <div ref={host} className="reader-host" data-testid="reader" />
+        <div
+          ref={host}
+          id="reader-text"
+          tabIndex={-1}
+          className="reader-host"
+          data-testid="reader"
+        />
         <footer className="page-controls">
           <button
             disabled={!ready}

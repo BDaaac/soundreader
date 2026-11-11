@@ -18,8 +18,18 @@ test('EPUB import, pagination, chapter navigation and reload restore position', 
     page.getByRole('navigation', { name: 'Оглавление' }).getByRole('button'),
   ).toHaveCount(2);
   const before = await page.getByTestId('position').textContent();
-  await page.getByRole('button', { name: 'Следующая страница' }).click();
+  await page.getByTestId('reader').focus();
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('position')).not.toHaveText(before!);
+  const hostPage = await page.getByTestId('position').textContent();
+  const frame = page.frames().find((f) => f.url().startsWith('blob:'))!;
+  const body = frame.locator('body');
+  await body.press('PageDown');
+  await expect(page.getByTestId('position')).not.toHaveText(hostPage!);
+  expect(
+    await body.evaluate((element) => element.ownerDocument.compatMode),
+  ).toBe('CSS1Compat');
+  await expect(page.locator('.toc button[tabindex="0"]')).toHaveCount(1);
   await page
     .getByRole('navigation', { name: 'Оглавление' })
     .getByRole('button', { name: 'Глава 2', exact: true })
@@ -49,16 +59,22 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
       store: boolean;
     };
     expect(request.store).toBe(false);
-    const chapterHash = request.input.match(/chapter_id: ([a-f0-9]+)/)![1];
-    const count = Number(request.input.match(/Paragraphs: (\d+)/)![1]);
-    const a = neutralAnalysis({
-      hash: chapterHash,
-      paragraphs: Array(count).fill('test'),
-      wordCount: count,
-    } as Chapter);
-    a.scenes[0].affect.primary_mood = 'mysterious';
-    a.scenes[0].affect.tension = 0.65;
-    a.scenes[0].narrative_context.setting_archetype = 'Тихий город';
+    const sections = [
+      ...request.input.matchAll(/SECTION (\d+)\nParagraphs: (\d+)/g),
+    ].map((match) => {
+      const count = Number(match[2]);
+      const a = neutralAnalysis({
+        hash: 'provider-does-not-echo-hash',
+        paragraphs: Array(count).fill('fixture'),
+        wordCount: count,
+      } as Chapter);
+      a.scenes[0].affect.primary_mood = 'mysterious';
+      a.scenes[0].affect.tension = 0.65;
+      a.scenes[0].narrative_context.setting_archetype = 'Тихий город';
+      return { section: Number(match[1]), analysis: a };
+    });
+    const response =
+      sections.length === 1 ? sections[0].analysis : { sections };
     await route.fulfill({
       json: {
         id: 'mock',
@@ -68,10 +84,10 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
         steps: [
           {
             type: 'model_output',
-            content: [{ type: 'text', text: JSON.stringify(a) }],
+            content: [{ type: 'text', text: JSON.stringify(response) }],
           },
         ],
-        output_text: JSON.stringify(a),
+        output_text: JSON.stringify(response),
       },
     });
   });

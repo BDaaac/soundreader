@@ -1,7 +1,6 @@
 import { unzipSync } from 'fflate';
 import { DOMParser } from 'linkedom';
 import {
-  chunkParagraphs,
   decodeText,
   hash,
   normalize,
@@ -133,7 +132,6 @@ export async function parseBook(
       index,
       hash: await hash(c.paragraphs.join('\n\n')),
       wordCount: c.paragraphs.reduce((n, p) => n + words(p), 0),
-      chunks: chunkParagraphs(c.paragraphs),
     })),
   );
   return {
