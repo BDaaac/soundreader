@@ -40,6 +40,12 @@ export class MusicController {
           this.update({ status: 'Не удалось включить следующий трек.' }),
         );
     };
+    this.engine.onAmbientEnded = () => {
+      this.lastAmbientId = this.ambientId;
+      this.ambientId = undefined;
+      if (this.snapshot.playing)
+        void this.tick().catch(() => this.reportUnavailable());
+    };
   }
   private ticking = false;
   private current?: CurrentScene;
@@ -47,6 +53,7 @@ export class MusicController {
   private state?: SchedulerState;
   private epoch = 0;
   private ambientId?: string;
+  private lastAmbientId?: string;
   private ambientCandidate?: string;
   private ambientSince = 0;
   private listeners = new Set<() => void>();
@@ -294,9 +301,13 @@ export class MusicController {
     const ambientOptions = musicLibrary.ambient.filter(
       (a) => a.ambient === current.scene.ambient && a.ambient !== 'none',
     );
+    const nextAmbient = ambientOptions.filter(
+      (a) => a.id !== this.lastAmbientId,
+    );
+    const candidates = nextAmbient.length ? nextAmbient : ambientOptions;
     const ambient =
       ambientOptions.find((a) => a.id === this.ambientId) ??
-      ambientOptions[Math.floor(Math.random() * ambientOptions.length)];
+      candidates[Math.floor(Math.random() * candidates.length)];
     if (this.ambientCandidate !== current.scene.ambient) {
       this.ambientCandidate = current.scene.ambient;
       this.ambientSince = performance.now();

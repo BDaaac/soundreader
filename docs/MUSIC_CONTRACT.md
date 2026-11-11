@@ -18,16 +18,27 @@ leitmotifs, like visual novels. Sound = BGM layer + separate ambient layer.
 {"id":"t0142","path":"bgm/t0142.opus","title":"...","album":"...","artist":"...",
  "source":"user-supplied","license":"personal-use|cc-by|cc0|...","attribution":null,
  "cue":"tension","intensity":2,"setting":"eastern_fantasy","bpm":92,"vocals":false,
- "mode":"minor","loudness_lufs":-21.0,"duration":214,"loop":[18,196],"intro_skip":1.2,
+ "mode":"minor","loudness_lufs":-21.0,"duration":214,"loop":[18,196],"loop_confidence":0.96,"intro_skip":0,
  "rating":1,"reviewed":true,"tag_confidence":0.83,"tag_sources":["llm","clap","features"]}
 ```
 `path` is relative to the library root folder. `rating`: -1 rejected, 0 unrated, 1 approved.
 Only `reviewed:true && rating>=0` tracks are eligible for playback.
+`intro_skip` is seconds the PLAYER must skip in the exported file, never seconds already
+trimmed from the source. Export 0 after silence trimming unless a real non-silent intro
+remains in the exported audio. Source trim measurements are tool-internal only.
+`loop` is either `[start_seconds,end_seconds]` in exported-file coordinates, or `null`.
+Use a non-null loop only for a detected candidate with `loop_confidence >= 0.94` (0–1).
+`null` means play once to the end, then select the next track; it does not mean whole-file
+looping. Loop regions must exclude baked fade-in and fade-out. These rules apply to BGM
+and ambient. The confidence is similarity evidence, not a guarantee of a seamless loop.
+`tag_confidence` is an uncalibrated model score; a real human edit sets it to 1 as a
+review assertion, not as model probability. `tag_sources` lists only layers agreeing
+with at least one final field; full dissenting evidence stays in the working database.
 
 ### ambient.json (array)
 ```json
 {"id":"a007","path":"ambient/a007.opus","ambient":"rain","loudness_lufs":-30.0,
- "duration":600,"loop":[0,600],"reviewed":true,"rating":1}
+ "duration":600,"loop":null,"loop_confidence":0,"reviewed":true,"rating":1}
 ```
 
 ### Library folder layout

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { AudioEngine } from './engine';
+import { AudioEngine, playbackDefaults, relativeGain } from './engine';
 import type { LibraryTrack, AmbientTrack } from './contract';
 import type { LocalLibraryAudioSource } from './library';
 afterEach(() => vi.unstubAllGlobals());
@@ -25,14 +25,16 @@ function setup() {
     resume: vi.fn(),
     suspend: vi.fn(),
     close: vi.fn(),
-    createGain: gain,
+    createGain: vi.fn(gain),
     decodeAudioData: decode,
-    createBufferSource: () => ({
+    createBufferSource: vi.fn(() => ({
       connect: vi.fn(),
       disconnect: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
-    }),
+      loop: false,
+      onended: undefined as (() => void) | undefined,
+    })),
     createMediaElementSource: vi.fn(() => ({
       connect: vi.fn(),
       disconnect: vi.fn(),
@@ -49,10 +51,14 @@ function setup() {
   const medias: {
     play: ReturnType<typeof vi.fn>;
     pause: ReturnType<typeof vi.fn>;
+    currentTime: number;
+    onended?: () => void;
+    ontimeupdate?: () => void;
   }[] = [];
   vi.stubGlobal(
     'Audio',
     class {
+      currentTime = 0;
       play = vi.fn(async () => {});
       pause = vi.fn();
       load = vi.fn();
@@ -122,4 +128,69 @@ test('M6: preparation is reused and PCM cache is bounded by bytes', async () => 
   expect(engine.bufferedBytes).toBe(64 * 1024 * 1024);
   engine.clearLibrary();
   expect(engine.bufferedBytes).toBe(0);
+});
+
+test.each([120, 600])(
+  'null-loop BGM plays once from intro_skip zero and signals the matcher (%s seconds)',
+  async (duration) => {
+    const { engine, context, library, medias } = setup();
+    const ended = vi.fn();
+    engine.onBgmEnded = ended;
+    await engine.resume();
+    await engine.transition(
+      'bgm',
+      {
+        path: 'once',
+        duration,
+        intro_skip: 0,
+        loop: null,
+        loudness_lufs: -21,
+      } as LibraryTrack,
+      library,
+      1,
+    );
+    if (duration > 180) {
+      expect(medias[0].currentTime).toBe(0);
+      expect(medias[0].ontimeupdate).toBeUndefined();
+      medias[0].onended?.();
+      expect(medias[0].play).toHaveBeenCalledTimes(1);
+    } else {
+      const source = context.createBufferSource.mock.results[0].value;
+      expect(source.loop).toBe(false);
+      expect(source.start).toHaveBeenCalledWith(0, 0);
+      source.onended?.();
+    }
+    expect(ended).toHaveBeenCalledTimes(1);
+  },
+);
+
+test('ambient retains exported loudness and applies only the user bus gain', async () => {
+  const { engine, context, library, medias } = setup();
+  const ended = vi.fn();
+  engine.onAmbientEnded = ended;
+  await engine.resume();
+  engine.configure({ ...playbackDefaults, ambient: 0.5, ambientDb: -6 });
+  await engine.transition(
+    'ambient',
+    {
+      path: 'rain',
+      duration: 600,
+      loop: null,
+      loudness_lufs: -30,
+    } as AmbientTrack,
+    library,
+    1,
+  );
+  const gains = context.createGain.mock.results.map((r) => r.value);
+  expect(gains[2].gain.setTargetAtTime).toHaveBeenLastCalledWith(
+    0.5 * relativeGain(-6),
+    0,
+    0.03,
+  );
+  const curve = gains[3].gain.setValueCurveAtTime.mock
+    .calls[0][0] as Float32Array;
+  expect(curve[curve.length - 1]).toBe(1);
+  medias[0].onended?.();
+  expect(ended).toHaveBeenCalledTimes(1);
+  expect(medias[0].play).toHaveBeenCalledTimes(1);
 });
