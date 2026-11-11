@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 
 from .db import Store
-from .ingest import ingest
 from .demand import gaps, palette
+from .ingest import ingest
 from .models import Demand
 
 
@@ -28,6 +28,23 @@ def main() -> None:
     p = commands.add_parser("search")
     p.add_argument("query")
     p.add_argument("--limit", type=int, default=10)
+    p = commands.add_parser("review")
+    p.add_argument("--port", type=int, default=8765)
+    p = commands.add_parser(
+        "rate", help="Explicit review decision; use --simulated for smoke tests"
+    )
+    p.add_argument("id")
+    p.add_argument("rating", type=int, choices=[-1, 0, 1])
+    p.add_argument("--tags", help="JSON object of final tags")
+    p.add_argument("--simulated", action="store_true")
+    p = commands.add_parser("process")
+    p.add_argument("--bgm-lufs", type=float, default=-21)
+    p.add_argument("--ambient-lufs", type=float, default=-30)
+    p.add_argument("--fade", type=float, default=2.5)
+    p = commands.add_parser("export")
+    p.add_argument("root", type=Path)
+    p = commands.add_parser("schemas")
+    p.add_argument("root", type=Path, nargs="?", default=Path("schemas"))
     args = parser.parse_args()
     store = Store(args.workdir)
     try:
@@ -35,23 +52,59 @@ def main() -> None:
             result = ingest(store, args.folder, args.kind)
         elif args.command == "tag":
             from .tagging import tag_library
+
             result = tag_library(store, args.kind, args.blind, not args.no_clap, args.model)
         elif args.command == "evaluate":
             from .db import atomic_json
             from .evaluate import accuracy_report
+
             result = accuracy_report(store)
             atomic_json(args.output, result)
         elif args.command == "search":
             from .clap import Clap
+
             result = {"results": Clap(store.root).search(store, args.query, args.limit)}
+        elif args.command == "review":
+            import uvicorn
+
+            from .review import create_app
+
+            uvicorn.run(create_app(store.root), host="127.0.0.1", port=args.port)
+            return
+        elif args.command == "rate":
+            from .review import review_track
+
+            result = review_track(
+                store,
+                args.id,
+                args.rating,
+                json.loads(args.tags) if args.tags else None,
+                args.simulated,
+            )
+        elif args.command == "process":
+            from .process import process_library
+
+            result = process_library(store, args.bgm_lufs, args.ambient_lufs, args.fade)
+        elif args.command == "export":
+            from .export import export_library
+
+            result = export_library(store, args.root)
+        elif args.command == "schemas":
+            from .export import write_schemas
+
+            write_schemas(args.root)
+            result = {"schemas": str(args.root)}
         else:
             demand = Demand.model_validate_json(args.file.read_text(encoding="utf-8-sig"))
             if args.command == "gaps":
                 result = {"gaps": gaps(demand, store.tracks())}
             else:
-                result = {"histogram": {k: getattr(demand, k) for k in
-                                       ("cue", "intensity", "setting", "ambient")},
-                          "slots": [s.model_dump() for s in palette(demand)]}
+                result = {
+                    "histogram": {
+                        k: getattr(demand, k) for k in ("cue", "intensity", "setting", "ambient")
+                    },
+                    "slots": [s.model_dump() for s in palette(demand)],
+                }
         print(json.dumps(result, ensure_ascii=False, indent=2))
     finally:
         store.close()
