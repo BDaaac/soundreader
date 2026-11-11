@@ -572,3 +572,88 @@ Verification on this revision:
 | `npm run format:check`  | PASS                       |
 
 All API behavior is tested with deterministic mocks; no live Gemini quota was spent.
+
+## Re-review 4 (final)
+
+Reviewer: Claude Code (Orca task `task_cec90773c7d2`), 2026-11-11. This section covers fix commit `7d25d87` and the resolution notes in `c72c747`. Method:
+
+- I reran all 7 checks.
+- I reran the one-hour outage probe and the head-section rejection probe with the real `AnalysisQueue` on fake-indexeddb, plus the other queue probes from round 3.
+- I mutation-tested S1 to S3: temporarily reverted each fix, ran its tests, then restored the file.
+- I did a regression sweep of queue order, TXT layouts and slow-decode music.
+
+The probes and mutants were not committed, and the working tree is clean.
+
+### Checks
+
+| Command                 | Result                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| `npm run lint`          | PASS                                                       |
+| `npm run typecheck`     | PASS                                                       |
+| `npm test`              | PASS: **83 tests, 12 files**                               |
+| `npm run build`         | PASS; precache 45 entries (1608.32 KiB); main JS 488.87 kB |
+| `npm run test:e2e`      | PASS: 6/6                                                  |
+| `npm run test:e2e:prod` | PASS: 1/1                                                  |
+| `npm run format:check`  | PASS                                                       |
+
+### Queue probes
+
+All probes use 2 s ticks. The outage probes use the default 5 RPM and 20 RPD, with 30 sections and one hour of failures.
+
+| Probe                                                          | Requests | Blocked            | Result                                                                                                                                  |
+| -------------------------------------------------------------- | -------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Every request returns 503 "overloaded"                         | **7**    | **0**              | One packet `[0..3]` retried at 0, 1, 2, 4, 8, 16 and 32 min. Same as the round-2 code; round 3 used 20 requests and blocked 4 sections. |
+| Every request fails with `TypeError('Failed to fetch')`        | 7        | 0                  | Same backoff.                                                                                                                           |
+| Every request returns 500                                      | 7        | 0                  | Same backoff.                                                                                                                           |
+| Section 0 of 3 always times out (`TimeoutError`)               | 6        | section 0          | Sections 1 and 2 are analyzed. R3 still holds.                                                                                          |
+| Section 1 of 5 always times out (`Error('Request timed out')`) | 8        | section 1          | The other 4 sections are analyzed.                                                                                                      |
+| **Section 0 of 5 rejected with 400 (head of packet)**          | 6        | **section 0 only** | Sections 1–4 are analyzed, and the queue does not pause. In round 3 this paused the whole queue.                                        |
+| Section 1 of 5 rejected with 400                               | 6        | section 1 only     | Sections 0, 2, 3 and 4 are analyzed.                                                                                                    |
+| Every request returns the same 400                             | 3        | 0                  | Pauses after two single-section rejections on different sections. Round 3 paused after 2 requests.                                      |
+| Two adjacent sections rejected with the same 400               | 3        | 0                  | Pauses, by design: this cannot be told apart from a systematic 400. Changing settings recovers it (R4 test).                            |
+| Section 0 always returns 429                                   | 4        | 0                  | The model-wide cooldown backs off; the section is never blocked.                                                                        |
+
+### Verdict per finding
+
+| Finding                               | Verdict               | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1 (5xx outage drains the ledger)     | **Fixed**             | Only HTTP 408, or a status-less error whose name or message says timeout, counts as a timeout. Timeouts keep per-section skip-ahead and the 3-strike block. Every other failure (5xx, network, 429) sets a model-wide cooldown, using a separate escalating `outageAttempts:<model>` counter. These failures do not touch `attempts`, `transportFailures` or `retrySingle`. In the probes above, a one-hour outage uses 7 requests and blocks nothing. Mutants killed: old classification (every non-429 error per-section), no outage cooldown, no escalation, broken timeout detection. Mutant **survived**: not resetting `outageAttempts` after a success (Nit S5). |
+| S2 (head rejection pauses everything) | **Fixed**             | Packet rejections no longer count toward the streak. Only single-section rejections on **distinct** sections with the same message and config count. Head-of-packet probe: section 0 is blocked alone and 4 are analyzed. Mutants killed: counting packet rejections again, adding packet keys to the streak.                                                                                                                                                                                                                                                                                                                                                           |
+| S3 (untested fix paths)               | **Fixed**             | All five round-3 survivors are now killed:<br>• the indent/dash `marked` rule, by the S3 marked-paragraph tests;<br>• the document layout passed from `splitTxt`, by the S3 wrapped-document test;<br>• `enqueue` keeping `transportFailures`, by R3;<br>• the streak reset on non-400 errors, by the S3 timeout-between-rejections test;<br>• the requeue of earlier rejected keys at pause, by R4.                                                                                                                                                                                                                                                                    |
+| S4 (lib.ru indent-only TXT)           | **Deferral accepted** | Pre-existing since round 1, and recorded in the resolution and HANDOFF. The probe still gives 1 paragraph for 4. This is a backlog item.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+### Regression sweep
+
+- **Queue order (N1/M1):** with N1 reverted (stamp `due` instead of the model-wide cooldown), the N1 test fails. The forward-priority and TPM-gating tests pass. This round only changed the error paths, so I did not rerun the Passivki browser probe; round 2 had already verified it.
+- **TXT layouts (N2/M7/R1):** every round-3 probe gives the same counts:
+  - hard-wrapped: 5;
+  - single-newline with one blank line: 20;
+  - with `* * *`: 21;
+  - pure or padded: 20 and 20;
+  - mixed: 22;
+  - dash dialogue: 24;
+  - epigraph: 22;
+  - `splitTxt`: [21, 6] and [6, 2].
+- **Slow-decode music (B1):** `music.spec.ts` passes. With B1 reverted (no `ticking` guard, epoch bumped on every tick), the e2e **fails** on the decode-count assertion.
+
+Mutants this round: **13 of 14 killed**. These were 7 for S1/S2, the 5 re-run S3 survivors, and 2 regression mutants (B1 and N1).
+
+### New issues
+
+No Blockers, Majors or Minors.
+
+**Nit**
+
+1. **S5. Nothing tests that a success resets the outage counter.** After a long outage, a success clears `outageAttempts`, but removing that delete passes all tests. Without it, the first 5xx after recovery would wait up to the 1 h cap. Add one assertion to the S1 test.
+2. **S6. `src/analysis/queue.ts` now starts with a UTF-8 BOM** (added in `7d25d87`). It is harmless to Vite, TypeScript and Prettier, but it is the only BOM in `src/` and shows up as a diff on line 1. Remove it when you next touch the file.
+
+### Final merge recommendation
+
+**Ready to merge `mvp` into `main`.**
+
+- Both original Blockers (B1, B2) and all original Majors (M1–M8, with M7 completed by R1) are fixed and guarded by tests that fail when the fix is reverted.
+- Every finding from the re-review rounds is fixed: N1–N7, R1–R4, S1–S3.
+- S4 is an accepted, documented deferral. The two remaining Nits (S5, S6) and the accepted Minor 7 deferral can go to the backlog.
+- All 7 checks pass. The free-tier budget now holds under a provider outage: 7 requests per outage hour, as before round 3.
+
+**Counts:** S1, S2 and S3 fixed; S4 deferral accepted. Regression sweep clean. New issues: **0 Blocker, 0 Major, 0 Minor, 2 Nit**.
