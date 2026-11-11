@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import type { Chapter } from '../core/model';
 import { words } from '../core/text';
+import {
+  cueSchema,
+  intensitySchema,
+  settingSchema,
+  ambientSchema,
+  entitySchema,
+} from '../music/contract';
 export const mood = z.enum([
   'serene',
   'melancholic',
@@ -21,6 +28,13 @@ export const mood = z.enum([
 const unit = z.number().min(0).max(1);
 const strings = z.array(z.string().max(300)).max(12);
 export const sceneSchema = z.object({
+  cue: cueSchema,
+  intensity: intensitySchema,
+  setting: settingSchema,
+  ambient: ambientSchema,
+  entities: z
+    .array(entitySchema.extend({ dominance: z.number().min(0).max(1) }))
+    .max(30),
   scene_id: z.string().min(1).max(100),
   start_paragraph: z.number().int().min(0),
   end_paragraph: z.number().int().min(0),
@@ -66,6 +80,7 @@ export const sceneSchema = z.object({
   }),
 });
 export const analysisSchema = z.object({
+  entities: z.array(entitySchema).max(100),
   chapter_id: z.string().max(100),
   chapter_summary: z.string().max(1000),
   dominant_genre: z.enum([
@@ -124,12 +139,18 @@ export function validateAnalysis(value: unknown, chapter: Chapter): Analysis {
 }
 export function neutralAnalysis(chapter: Chapter): Analysis {
   return {
+    entities: [],
     chapter_id: chapter.hash,
     chapter_summary:
       'Нейтральный локальный профиль: содержание не оценено моделью.',
     dominant_genre: 'contemporary_drama',
     scenes: [
       {
+        cue: 'slice_of_life',
+        intensity: 1,
+        setting: 'neutral',
+        ambient: 'none',
+        entities: [],
         scene_id: 'neutral',
         start_paragraph: 0,
         end_paragraph: Math.max(0, chapter.paragraphs.length - 1),
