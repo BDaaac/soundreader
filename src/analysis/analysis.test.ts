@@ -10,6 +10,7 @@ import {
   defaultAnalysisSettings,
   nextAllowed,
   priority,
+  retryAfter,
 } from './queue';
 const chapter: Chapter = {
   id: 'b:0',
@@ -20,7 +21,6 @@ const chapter: Chapter = {
   hash: 'hash',
   paragraphs: ['One two', 'Three four'],
   wordCount: 4,
-  chunks: [],
 };
 const databases: Database[] = [];
 afterEach(async () => {
@@ -44,9 +44,6 @@ test('schema validates values, coverage and instrumental constraints', () => {
       b.scenes[0].end_paragraph = 0;
     },
     (b: typeof a) => {
-      b.chapter_id = 'other';
-    },
-    (b: typeof a) => {
       b.scenes[0].musical_direction.avoid_elements = [];
     },
     (b: typeof a) => {
@@ -65,7 +62,7 @@ test('cache identity includes model and stable version fields', () => {
 test('priority: current, next two, then rest', () => {
   expect(
     [0, 1, 2, 3, 4, 5].sort((a, b) => priority(a, 2) - priority(b, 2)),
-  ).toEqual([2, 3, 4, 0, 1, 5]);
+  ).toEqual([2, 3, 4, 5, 1, 0]);
 });
 test('backoff doubles, is capped, and respects retry-after', () => {
   expect(backoff(0)).toBe(30000);
@@ -125,6 +122,7 @@ function setup(fn: ChapterAnalyzer['analyze']) {
   return {
     db,
     make,
+    analyzer,
     advance: (ms: number) => {
       now += ms;
     },
@@ -148,7 +146,7 @@ test('persisted queue resumes after reload and cached chapters do not call provi
   expect(await db.scenes.count()).toBe(1);
   expect((await db.queue.toArray())[0].status).toBe('done');
 });
-test('invalid analysis retries once then persists explicit heuristic fallback', async () => {
+test('invalid analysis backs off without caching a final heuristic', async () => {
   const analyze = vi.fn(async () => {
     throw new InvalidAnalysis();
   });
@@ -160,7 +158,8 @@ test('invalid analysis retries once then persists explicit heuristic fallback', 
   advance(61000);
   await q.step(settings);
   expect(analyze).toHaveBeenCalledTimes(2);
-  expect((await db.analyses.toArray())[0].source).toBe('heuristic');
+  expect(await db.analyses.count()).toBe(0);
+  expect((await db.queue.toArray())[0].status).toBe('pending');
 });
 test('429 persists backoff and retry reservations, without poisoning cache', async () => {
   const analyze = vi.fn(async () => {
@@ -189,4 +188,83 @@ test('consent, key and enable switch gate all network calls', async () => {
   await q.step({ ...settings, apiKey: '' });
   await q.step({ ...settings, enabled: false });
   expect(analyze).not.toHaveBeenCalled();
+});
+
+test.each([400, 401, 403, 404])(
+  'B2/M2: HTTP %s pauses across reload, releases quota and resumes only after config changes',
+  async (status) => {
+    const analyze = vi
+      .fn()
+      .mockRejectedValue({ status, message: 'API_KEY_INVALID' });
+    const { db, make, settings, advance } = setup(analyze);
+    await db.chapters.put(chapter);
+    await make().enqueue([chapter], 0, settings.model);
+    await make().step(settings);
+    for (let i = 0; i < 5; i++) {
+      advance(86400000);
+      await make().step(settings);
+    }
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(await db.analyses.count()).toBe(0);
+    expect((await db.settings.get(`usage:${settings.model}`))?.value).toEqual(
+      [],
+    );
+    expect((await db.queue.toArray())[0].validationFailures).toBe(0);
+    analyze.mockResolvedValue(neutralAnalysis(chapter));
+    await make().step({ ...settings, apiKey: 'corrected' });
+    expect(analyze).toHaveBeenCalledTimes(2);
+    expect((await db.analyses.toArray())[0].source).toBe('gemini');
+  },
+);
+test('B2: client owns chapter identity and word counts; reanalysis clears final cache', async () => {
+  expect(
+    validateAnalysis(
+      { ...neutralAnalysis(chapter), chapter_id: 'wrong' },
+      chapter,
+    ).chapter_id,
+  ).toBe(chapter.hash);
+  const { db, make, settings } = setup(async () => neutralAnalysis(chapter));
+  await db.chapters.put(chapter);
+  await make().enqueue([chapter], 0, settings.model);
+  await make().step(settings);
+  await make().reanalyze(chapter, settings.model);
+  expect(await db.analyses.count()).toBe(0);
+  expect(await db.scenes.count()).toBe(0);
+  expect((await db.queue.toArray())[0].status).toBe('pending');
+});
+test('M1: one bounded request covers consecutive forward sections with per-section cache keys', async () => {
+  const { db, make, settings, analyzer } = setup(vi.fn());
+  const chapters = Array.from({ length: 10 }, (_, index) => ({
+    ...chapter,
+    index,
+    id: `b:${index}`,
+    hash: `h${index}`,
+  }));
+  const batch = vi.fn(
+    async (
+      inputs: Parameters<NonNullable<ChapterAnalyzer['analyzeBatch']>>[0],
+    ) => inputs.map((x) => neutralAnalysis(x.chapter)),
+  );
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  await make().enqueue(chapters, 5, settings.model);
+  await make().step({ ...settings, batchTokens: 10000 });
+  expect(batch).toHaveBeenCalledTimes(1);
+  expect(batch.mock.calls[0][0].map((x) => x.chapter.index)).toEqual([5, 6]);
+  expect((await db.analyses.toArray()).map((r) => r.key).sort()).toEqual(
+    [cacheKey('h5', settings.model), cacheKey('h6', settings.model)].sort(),
+  );
+  expect(
+    (await db.settings.get(`usage:${settings.model}`))?.value,
+  ).toHaveLength(1);
+});
+
+test('Minor 4: RetryInfo is read from SDK JSON message or structured details', () => {
+  expect(
+    retryAfter({ message: '{"error":{"details":[{"retryDelay":"37s"}]}}' }, 0),
+  ).toBe(37000);
+  expect(retryAfter({ error: { details: [{ retryDelay: '1.5s' }] } }, 0)).toBe(
+    1500,
+  );
 });

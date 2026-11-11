@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   defaultAnalysisSettings,
-  readAnalysisSettings,
   type AnalysisSettings,
 } from '../analysis/queue';
 import { repository } from '../storage/repository';
@@ -43,17 +42,18 @@ export function Settings({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState<AnalysisSettings>(defaultAnalysisSettings);
   const [ready, setReady] = useState(false);
-  const [consentRecorded, setConsentRecorded] = useState(false);
   const [error, setError] = useState('');
   const [scheduler, setScheduler] = useState<SchedulerParams>(defaults);
   const [playback, setPlayback] = useState<PlaybackSettings>(playbackDefaults);
   useEffect(() => {
     dialog.current?.showModal();
-    void readAnalysisSettings().then((v) => {
-      setValue(v);
-      setConsentRecorded(v.consent);
-      setReady(true);
-    });
+    void repository
+      .setting('analysis', defaultAnalysisSettings)
+      .then((saved) => {
+        const v = { ...defaultAnalysisSettings, ...saved };
+        setValue(v);
+        setReady(true);
+      });
     void repository.setting('scheduler', defaults).then(setScheduler);
     void repository.setting('playback', playbackDefaults).then(setPlayback);
   }, []);
@@ -128,6 +128,43 @@ export function Settings({ close }: { close: () => void }) {
               onChange={(e) => field('model', e.target.value)}
             />
           </label>
+          <label>
+            Модель для пакетного анализа
+            <input
+              list="bulk-models"
+              pattern="[a-zA-Z0-9._-]+"
+              value={value.bulkModel ?? ''}
+              placeholder="Та же модель"
+              onChange={(e) => field('bulkModel', e.target.value)}
+            />
+            <datalist id="bulk-models">
+              <option value="gemini-3.5-flash-lite" />
+              <option value="gemini-3.1-flash-lite" />
+            </datalist>
+          </label>
+          <p className="hint">
+            Пакеты последовательных разделов от места чтения. Проверьте квоты
+            выбранной модели в{' '}
+            <a
+              href="https://aistudio.google.com/rate-limit"
+              target="_blank"
+              rel="noreferrer"
+            >
+              AI Studio
+            </a>
+            ; публичной гарантии RPD нет.
+          </p>
+          <label>
+            Бюджет токенов на пакет
+            <input
+              type="number"
+              min="10000"
+              max="250000"
+              required
+              value={value.batchTokens ?? 100000}
+              onChange={(e) => field('batchTokens', Number(e.target.value))}
+            />
+          </label>
           <label className="check">
             <input
               type="checkbox"
@@ -136,7 +173,7 @@ export function Settings({ close }: { close: () => void }) {
             />
             Анализировать главы в фоне
           </label>
-          {!consentRecorded && (
+          {
             <div className="privacy">
               <p>
                 Для анализа текст глав отправляется Google. На бесплатном тарифе
@@ -152,7 +189,7 @@ export function Settings({ close }: { close: () => void }) {
                 Понимаю и разрешаю отправку текста
               </label>
             </div>
-          )}
+          }
           <details>
             <summary>Лимиты проекта Google</summary>
             <p className="hint">

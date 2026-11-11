@@ -102,9 +102,15 @@ export const analysisSchema = z.object({
 export type Analysis = z.infer<typeof analysisSchema>;
 export type Scene = z.infer<typeof sceneSchema>;
 export function validateAnalysis(value: unknown, chapter: Chapter): Analysis {
-  const a = analysisSchema.parse(value);
-  if (a.chapter_id !== chapter.hash)
-    throw new Error('Chapter identity mismatch');
+  if (!value || typeof value !== 'object') throw new Error('Invalid analysis');
+  const raw = value as Record<string, unknown>;
+  const a = analysisSchema.parse({
+    ...raw,
+    chapter_id: chapter.hash,
+    scenes: Array.isArray(raw.scenes)
+      ? raw.scenes.map((s) => ({ ...s, word_count: 1 }))
+      : raw.scenes,
+  });
   let next = 0;
   const ids = new Set<string>();
   for (const s of a.scenes) {

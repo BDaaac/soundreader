@@ -5,6 +5,7 @@ import type { Chapter, Position } from '../core/model';
 import { cacheKey } from '../analysis/analyzer';
 import {
   defaultAnalysisSettings,
+  analysisModel,
   queue,
   type AnalysisSettings,
 } from '../analysis/queue';
@@ -44,14 +45,25 @@ export function ScenePanel({
     String((await db.settings.get('analysisStatus'))?.value ?? ''),
   );
   const chapter = chapters[position?.chapter ?? 0];
-  const model = settings?.model ?? defaultAnalysisSettings.model;
+  const model = analysisModel(settings ?? defaultAnalysisSettings);
   const cached = useLiveQuery(
     () =>
       chapter ? db.analyses.get(cacheKey(chapter.hash, model)) : undefined,
     [chapter?.hash, model],
   );
-  const pending = useLiveQuery(() =>
-    db.queue.where('status').equals('pending').count(),
+  const pending = useLiveQuery(
+    () =>
+      db.queue
+        .where('status')
+        .equals('pending')
+        .filter(
+          (j) =>
+            j.bookId === chapter?.bookId &&
+            j.model === model &&
+            j.priority < 100000,
+        )
+        .count(),
+    [chapter?.bookId, model],
   );
   useEffect(() => {
     if (chapters.length)
@@ -84,6 +96,9 @@ export function ScenePanel({
               : 'Ожидает анализа'}
         </span>
       </div>
+      <button onClick={() => void queue.reanalyze(chapter, model)}>
+        Проанализировать заново
+      </button>
       <h3 className="mood" data-testid="scene-mood">
         {moods[scene.affect.primary_mood]}
       </h3>

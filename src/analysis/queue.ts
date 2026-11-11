@@ -1,4 +1,5 @@
 import { db, repository, type Database } from '../storage/repository';
+import { hash } from '../core/text';
 import type { Chapter } from '../core/model';
 import {
   cacheKey,
@@ -7,10 +8,12 @@ import {
   InvalidAnalysis,
   type ChapterAnalyzer,
 } from './analyzer';
-import { neutralAnalysis, type Analysis } from './schema';
+import { type Analysis } from './schema';
 export interface AnalysisSettings {
   apiKey: string;
   model: string;
+  bulkModel?: string;
+  batchTokens?: number;
   enabled: boolean;
   consent: boolean;
   rpm: number;
@@ -20,20 +23,17 @@ export interface AnalysisSettings {
 export const defaultAnalysisSettings: AnalysisSettings = {
   apiKey: '',
   model: 'gemini-3.8-flash',
+  bulkModel: '',
+  batchTokens: 100000,
   enabled: false,
   consent: false,
   rpm: 5,
   tpm: 250000,
   rpd: 20,
 };
+export const analysisModel = (s: AnalysisSettings) => s.bulkModel || s.model;
 export const priority = (chapter: number, current: number) =>
-  chapter === current
-    ? 0
-    : chapter === current + 1
-      ? 1
-      : chapter === current + 2
-        ? 2
-        : 3 + chapter;
+  chapter >= current ? chapter - current : 100000 + current - chapter;
 export const backoff = (attempt: number, retryAfterMs = 0) =>
   Math.max(retryAfterMs, Math.min(3600000, 30000 * 2 ** Math.min(attempt, 7)));
 export interface Usage {
@@ -45,13 +45,24 @@ export function retryAfter(error: unknown, now: number): number {
   const obj = error as {
     headers?: Headers | Record<string, string>;
     response?: { headers?: Headers };
+    message?: string;
+    error?: { details?: { retryDelay?: string }[] };
+    details?: { retryDelay?: string }[];
   };
   const headers = obj.headers ?? obj.response?.headers;
   const value =
     headers instanceof Headers
       ? headers.get('retry-after')
       : headers?.['retry-after'];
-  if (!value) return 0;
+  if (!value) {
+    const delay =
+      (obj.error?.details ?? obj.details)?.find((d) => d.retryDelay)
+        ?.retryDelay ??
+      obj.message?.match(/"retryDelay"\s*:\s*"([\d.]+s)"/)?.[1];
+    return delay && /^[\d.]+s$/.test(delay)
+      ? Number(delay.slice(0, -1)) * 1000
+      : 0;
+  }
   const seconds = Number(value);
   return Number.isFinite(seconds)
     ? Math.max(0, seconds * 1000)
@@ -96,12 +107,18 @@ export class AnalysisQueue {
     await this.database.transaction('rw', this.database.queue, async () => {
       const activeBook = chapters[0]?.bookId;
       const rows = await this.database.queue.toArray();
+      const before = new Map(rows.map((j) => [j.key, JSON.stringify(j)]));
+      const indices = new Map(chapters.map((c) => [c.id, c.index]));
       const jobs = new Map(rows.map((j) => [j.key, j]));
       for (const row of rows)
-        if (row.bookId !== activeBook && row.priority < 100000)
+        if (
+          (row.bookId !== activeBook ||
+            (indices.get(row.chapterId) ?? Infinity) < current) &&
+          row.priority < 100000
+        )
           row.priority += 100000;
       for (const c of chapters) {
-        if (!c.paragraphs.length) continue;
+        if (!c.paragraphs.length || c.index < current) continue;
         const key = cacheKey(c.hash, model),
           old = jobs.get(key);
         jobs.set(key, {
@@ -116,7 +133,10 @@ export class AnalysisQueue {
           status: old?.status ?? 'pending',
         });
       }
-      await this.database.queue.bulkPut([...jobs.values()]);
+      const changed = [...jobs.values()].filter(
+        (j) => before.get(j.key) !== JSON.stringify(j),
+      );
+      if (changed.length) await this.database.queue.bulkPut(changed);
     });
   }
 
@@ -131,13 +151,18 @@ export class AnalysisQueue {
       return;
     this.busy = true;
     try {
-      await this.run(settings, signal);
+      await this.run({ ...settings, model: analysisModel(settings) }, signal);
     } finally {
       this.busy = false;
     }
   }
   private async run(settings: AnalysisSettings, signal?: AbortSignal) {
     const now = this.now();
+    const config = await hash(
+      JSON.stringify([settings.apiKey, settings.model, settings.batchTokens]),
+    );
+    const pauseKey = `analysisPause:${settings.model}`;
+    if ((await this.database.settings.get(pauseKey))?.value === config) return;
     const cooldownKey = `cooldown:${settings.model}`;
     const cooldown = Number(
       (await this.database.settings.get(cooldownKey))?.value ?? 0,
@@ -146,12 +171,15 @@ export class AnalysisQueue {
     const jobs = (
       await this.database.queue.where('status').equals('pending').toArray()
     )
-      .filter((j) => j.model === settings.model && j.due <= now)
+      .filter(
+        (j) =>
+          j.model === settings.model && j.due <= now && j.priority < 100000,
+      )
       .sort((a, b) => a.priority - b.priority);
     const job = jobs[0];
     if (!job) return;
     const cached = await this.database.analyses.get(job.key);
-    if (cached) {
+    if (cached?.source === 'gemini') {
       await this.database.queue.update(job.key, { status: 'done' });
       return;
     }
@@ -164,12 +192,39 @@ export class AnalysisQueue {
     const usage = (
       ((await this.database.settings.get(budgetKey))?.value as Usage[]) ?? []
     ).filter((u) => now - u.at < 86400000);
-    const tokens = estimatedTokens(chapter);
-    if (tokens > settings.tpm) {
+    const analyzer = this.makeAnalyzer(settings.apiKey, settings.model);
+    const batch = [{ job, chapter }];
+    let tokens = estimatedTokens(chapter);
+    const limit = Math.min(
+      settings.batchTokens ?? 100000,
+      settings.tpm,
+      analyzer.capabilities.maxInputTokens,
+    );
+    if (analyzer.analyzeBatch)
+      for (const next of jobs.slice(1)) {
+        const last = batch[batch.length - 1];
+        if (
+          next.bookId !== job.bookId ||
+          next.priority !== last.job.priority + 1 ||
+          batch.length >= 8
+        )
+          break;
+        const c = await this.database.chapters.get(next.chapterId);
+        if (
+          !c ||
+          c.index !== last.chapter.index + 1 ||
+          (await this.database.analyses.get(next.key))?.source === 'gemini'
+        )
+          break;
+        if (tokens + estimatedTokens(c) > limit) break;
+        batch.push({ job: next, chapter: c });
+        tokens += estimatedTokens(c);
+      }
+    if (tokens > limit) {
       await this.database.settings.put({
         key: 'analysisStatus',
         value:
-          'Глава превышает лимит токенов за минуту. Увеличьте TPM в настройках до лимита вашего проекта.',
+          'Раздел превышает бюджет пакета или TPM. Увеличьте бюджет в пределах квоты проекта.',
       });
       await this.database.queue.update(job.key, { due: now + 60000 });
       return;
@@ -188,59 +243,54 @@ export class AnalysisQueue {
       key: budgetKey,
       value: [...usage, { at: now, tokens }],
     });
-    await this.database.queue.update(job.key, { due: now + 120000 });
+    for (const item of batch)
+      await this.database.queue.update(item.job.key, { due: now + 120000 });
     try {
       await this.database.settings.put({
         key: 'analysisStatus',
         value: 'Анализируем главу…',
       });
-      const analyzer = this.makeAnalyzer(settings.apiKey, settings.model);
-      const data = await analyzer.analyze(
-        { chapter, book: { language: 'ru' } },
-        signal,
-      );
+      const inputs = batch.map(({ chapter }) => ({
+        chapter,
+        book: { language: 'ru' },
+      }));
+      const results = analyzer.analyzeBatch
+        ? await analyzer.analyzeBatch(inputs, signal)
+        : [await analyzer.analyze(inputs[0], signal)];
       if (signal?.aborted) return;
-      await this.finish(job.key, chapter, data, 'gemini');
+      if (results.length !== batch.length) throw new InvalidAnalysis();
+      for (const [i, item] of batch.entries())
+        await this.finish(item.job.key, item.chapter, results[i], 'gemini');
     } catch (e) {
       if (signal?.aborted) return;
       const status =
         typeof e === 'object' && e !== null && 'status' in e
           ? Number(e.status)
           : 0;
-      if (status === 401 || status === 403 || status === 404) {
+      if ([400, 401, 403, 404].includes(status)) {
         await this.database.settings.put({
           key: 'analysisStatus',
-          value:
-            'Проверьте API-ключ, доступ к модели и идентификатор модели в настройках.',
+          value: `Анализ остановлен (HTTP ${status}). Проверьте API-ключ, доступ и имя модели в настройках. Автоповтор отключён до изменения настроек.`,
         });
-        await this.database.queue.update(job.key, { due: now + 60000 });
-        await this.database.settings.put({
-          key: cooldownKey,
-          value: now + 60000,
-        });
+        await this.database.settings.put({ key: pauseKey, value: config });
+        await this.database.settings.put({ key: budgetKey, value: usage });
+        for (const item of batch)
+          await this.database.queue.update(item.job.key, { due: 0 });
         return;
       }
-      if (e instanceof InvalidAnalysis || status === 400) {
-        const failures = job.validationFailures + 1;
-        if (failures >= 2) {
-          await this.finish(
-            job.key,
-            chapter,
-            neutralAnalysis(chapter),
-            'heuristic',
-          );
-          return;
-        }
-        await this.database.queue.update(job.key, {
-          validationFailures: failures,
-          due: now + 60000,
-        });
+      if (e instanceof InvalidAnalysis) {
+        for (const item of batch)
+          await this.database.queue.update(item.job.key, {
+            validationFailures: item.job.validationFailures + 1,
+            due: now + (item.job.validationFailures >= 1 ? 86400000 : 60000),
+          });
       } else {
         const retryAt = now + backoff(job.attempts, retryAfter(e, now));
-        await this.database.queue.update(job.key, {
-          attempts: job.attempts + 1,
-          due: retryAt,
-        });
+        for (const item of batch)
+          await this.database.queue.update(item.job.key, {
+            attempts: item.job.attempts + 1,
+            due: retryAt,
+          });
         await this.database.settings.put({ key: cooldownKey, value: retryAt });
       }
       await this.database.settings.put({
@@ -251,6 +301,33 @@ export class AnalysisQueue {
             : 'Анализ временно недоступен. Повтор запланирован.',
       });
     }
+  }
+  async reanalyze(chapter: Chapter, model: string) {
+    const key = cacheKey(chapter.hash, model);
+    await this.database.transaction(
+      'rw',
+      this.database.analyses,
+      this.database.scenes,
+      this.database.queue,
+      async () => {
+        await this.database.analyses.delete(key);
+        await this.database.scenes
+          .where('chapterId')
+          .equals(chapter.id)
+          .delete();
+        await this.database.queue.put({
+          key,
+          chapterId: chapter.id,
+          bookId: chapter.bookId,
+          model,
+          priority: 0,
+          attempts: 0,
+          validationFailures: 0,
+          due: 0,
+          status: 'pending',
+        });
+      },
+    );
   }
   private async finish(
     key: string,
