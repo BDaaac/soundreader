@@ -254,3 +254,88 @@ Codex remediation, 2026-11-11. IDs `Minor N` and `Nit N` refer to the numbered f
 | Nit 4    | Fixed                                                       | Settings reads persisted/default configuration, not the DEV environment-key merge; saving unrelated settings cannot copy the environment secret into IndexedDB.                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Additional notes: consent can now be unchecked in Settings; app error clears when opening/leaving a book. TXT reflow retains its saved character anchor instead of replacing it during intermediate layout, fixing a regression exposed by browser checks. Neutral profiles remain display-only. No private book text, key, audio file or browser artifact was committed.
+
+## Re-review
+
+Reviewer: Claude Code (Orca task `task_f735e664924a`), 2026-11-11. This section covers fix commits `f2a4e1e`, `cb8219f`, `b6248a4` and `ab775d1`. For each one I read the diff and reran the original probes on the current code. I also ran a mutation pass: I temporarily reverted each Blocker/Major fix, ran its regression test, then restored the file. The working tree is clean, and the probes and mutants were not committed.
+
+**Verdict:** both blockers and 9 of the 10 Majors are fixed, with regression tests that fail when the fix is reverted. M7 is only partly fixed because its fix breaks a different TXT layout. The fixes introduce **3 new Major** and **4 new Minor/Nit** issues. Nothing blocks the MVP outright. I recommend fixing N1 to N3 before merge: N2 is a regression, and N1 and N3 waste the scarce free-tier budget.
+
+### Checks (rerun)
+
+| Command                 | Result                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| `npm run lint`          | PASS                                                       |
+| `npm run typecheck`     | PASS                                                       |
+| `npm test`              | PASS: **62 tests, 12 files**                               |
+| `npm run build`         | PASS; precache 45 entries (1604.21 KiB); main JS 485.51 kB |
+| `npm run test:e2e`      | PASS: 5/5                                                  |
+| `npm run test:e2e:prod` | PASS: 1/1                                                  |
+| `npm run format:check`  | PASS                                                       |
+
+### Verdict per finding
+
+"Mutant killed" means that with the fix reverted, the named test fails.
+
+| Finding         | Verdict                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1              | **Fixed**              | `tick()` is serialized with a `ticking` guard and the epoch only changes on book or library switch (`controller.ts`). My original slow-decode probe, now 3 s per decode (my 1.5 s on top of the spec's 1.5 s), gave **1 decode, 1 source start, track playing** (before: 14 decodes, 0 starts). Mutant killed by `controller.test.ts` "B1: repeated timer ticks…". **But `tests/music.spec.ts` still passes with B1 reverted**, so the browser test is not a B1 guard (see N4). |
+| B2              | **Fixed**              | 400/401/403/404 now set a config-fingerprint pause. Failures never write a final heuristic row. `chapter_id` and `word_count` are set client-side, the prompt is v3, and ScenePanel has «Проанализировать заново». Mutants killed: dropping 400 from the config statuses (the 400 status-matrix test), and dropping the client `chapter_id` (2 tests).                                                                                                                          |
+| M1              | **Fixed**              | Passivki probe: after jumping to section 501, active pending order is `500…509`, and already-read sections are excluded (`priority ≥ 100000`). Mutant (old priority plus backward enqueue) killed by the priority test, which now asserts forward order.                                                                                                                                                                                                                        |
+| M2              | **Fixed**              | Pause persists until the key, model or batch budget changes, and the reservation is refunded. Both mutants killed by the 400/401/403/404 matrix: removing the pause write, and removing the refund.                                                                                                                                                                                                                                                                             |
+| M3              | **Fixed**              | Before an explicit save, playback uses the whole library as an in-memory palette, and a hint appears at 10 analyzed chapters. Heuristic rows are excluded from demand. Mutant (persist on first tick) killed by `controller.test.ts` M3.                                                                                                                                                                                                                                        |
+| M4              | **Fixed**              | A setting that is neither the scene's nor `neutral` is `Infinity` in every tier and in palette fill. Mutant killed by the music.test M4 test.                                                                                                                                                                                                                                                                                                                                   |
+| M5              | **Fixed** (see N5)     | A motif must sit in the scene's cue or affinity tier. The suggestion skips the top character and uses the modal cue. Mutant killed by the music.test M5 test.                                                                                                                                                                                                                                                                                                                   |
+| M6              | **Fixed**              | All ambient, and BGM over 180 s, play through `MediaElementAudioSourceNode`. The PCM cache is byte-capped at 64 MiB, and `lookAhead` pre-decodes short next tracks. Mutant (no streaming path) killed by `engine.test.ts`. Loop points on the streaming path use `timeupdate`, so they can overshoot by about 250 ms, as documented.                                                                                                                                            |
+| M7              | **Partially fixed**    | Single-newline TXT now splits per line, and the heading is its own paragraph. Mutant killed by `text-regression.test.ts`. However, the new heuristic breaks hard-wrapped TXT (see N2).                                                                                                                                                                                                                                                                                          |
+| M8              | **Fixed**              | Arrow, PageUp/PageDown and Space work on the host and inside the iframe. The TOC is a single tab stop with roving focus, there is a skip link «К тексту», and the current TOC item scrolls into view. Mutant killed by `keyboard.test.ts`; `reader.spec.ts` presses ArrowRight and PageDown in the browser.                                                                                                                                                                     |
+| Minor 1–6, 8–12 | Fixed (code reading)   | Checked in the diff: setting-aware boundary rule, integer `enum` intensity, local `chapter_id`, RetryInfo parsing, XHTML serialization with a doctype, ambiguity-preserving locator, ambient stability, recurring and capped motif candidates, `#526479` muted colour (≈5.9:1 on `#f4f6f9`), production CSP, extended heading regex.                                                                                                                                            |
+| Minor 7         | **Rejection accepted** | Lazy chapter text would change the renderer and locator contract. With no retained-heap attribution, deferring it is reasonable for the MVP. Keep it on the backlog once there is a heap profile.                                                                                                                                                                                                                                                                               |
+| Nit 1–4         | Fixed                  | Confirmed in the diff.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+### Batching and forward-only queue against the free-tier budget
+
+- **Real packing (mocked Gemini, Passivki):** at the default `batchTokens = 100000`, requests carried **6, 3 and 3 sections**, about 72k input characters each, with `max_output_tokens` of 65,536 and 49,152. The usual packet for a typical Passivki section (median about 17.8k characters) is about **3 sections**, not the 4 used in ANALYSIS_BUDGET.md.
+- **Throughput:** at 20 RPD that is about **60 sections a day**, about 10 hours of reading at the book's pace. That is enough for a day of reading, and since the queue is forward-only, the whole book (about 35 quota days) never needs analyzing.
+- **Eager drain:** the queue still spends the day's budget within minutes on the next about 60 sections. A large TOC jump later the same day then gets no analysis. This is acceptable for the MVP; an ETA-gated window would keep some budget back.
+- The budget is weakened by N1 (order inversion and fragmented packets) and N3 (all-or-nothing packet failure).
+
+### New issues introduced by the fixes
+
+**Major**
+
+1. **N1. The rate-limit gate stamps `due` on single jobs, which inverts order and fragments packets.** `src/analysis/queue.ts:232-234`
+   - When rate-limited, only the first job gets `due = nextAllowed(..., tokens of its packet)`. On the next 2 s tick that job is filtered out, and the following job's packet (different token total) gets an earlier `due`.
+   - **Evidence:** `nextAllowed(usage, 85000) = 60000` versus `nextAllowed(usage, 30000) = 27000` for the same usage. In the Passivki probe the third request covered **504–506 while 503, the next section to read, was skipped**; 503 later needs its own one-section request.
+   - **Effect:** the TPM gate binds under the defaults, because the conservative estimate is about 25k per section. So every such gap both reorders analysis and costs an extra request out of 20 a day.
+   - **Fix:** keep a queue-wide `nextAllowedAt` (like `cooldown:`) and always start from the lowest-priority pending job; never stamp `due` for rate limits. Add a test where two jobs have different packet sizes.
+
+2. **N2. TXT regression: hard-wrapped files split into lines.** `src/core/text.ts:15-21`
+   - `blank < lines.length / 5` switches to single-newline splitting. In a Gutenberg-style file (wrapped at about 70 columns, blank line between paragraphs, 6 lines per paragraph) blank lines are about 14% of lines, so **5 paragraphs become 30 line fragments**. Probe: `paragraphs()` returned 30, and `splitTxt()` returned 31 including the heading. Before the fixes this case was correct.
+   - **Effect:** analysis receives broken sentences, and locators and paging are per line.
+   - **Fix:**
+     - Prefer blank-line splitting whenever blank lines exist between text blocks.
+     - Use single-newline splitting only when there are almost no blank lines (for example `blank < lines.length / 50`), or when most lines start with an indent or end with sentence punctuation.
+     - Add a hard-wrapped fixture next to the single-newline one.
+
+3. **N3. Packet failure is all-or-nothing, and nothing adapts.** `src/analysis/analyzer.ts:110`, `:119-122`; `src/analysis/queue.ts:281-294`
+   - One invalid section makes `rows.map(validateAnalysis)` throw, which marks **every** section in the packet as invalid. A second failure defers all 3–8 sections, including the next one to read, for **24 h**.
+   - The timeout stays fixed at 90 s while `max_output_tokens` grows to 49,152–65,536. A 3-section packet producing about 12–15k output tokens can plausibly exceed 90 s. That error has no status, so it backs off and retries **the same packet**, with each retry reserving one of the 20 daily requests.
+   - Not live-verified (no key in the worktree).
+   - **Fix:**
+     - Validate per section and keep the valid ones.
+     - On `InvalidAnalysis` or a timeout, retry the failed sections singly (halve the packet) before counting a failure.
+     - Scale the timeout with the packet size.
+     - Do one live measurement of packet latency.
+
+**Minor**
+
+4. **N4. The browser e2e doesn't guard B1.** With B1 reverted, `tests/music.spec.ts` still passes (probably because pending-decode deduplication reuses the in-flight promise). Only the unit test protects B1. Add assertions on the decode/start counts, as my probe does, so a restart loop fails the e2e.
+5. **N5. Leitmotifs now obey the no-repeat window** (`src/music/matcher.ts`, motif branch). A bound motif can recur at most once per 8 chapters. That weakens the contract's "repetition creates leitmotifs" principle; M5 asked for cue compatibility, not history exclusion. Exempt motifs from history, or use a shorter motif-specific window (for example 1–2 chapters).
+6. **N6. Any HTTP 400 pauses the whole queue with a key/model message.** `src/analysis/queue.ts:270-279`. A content- or size-specific 400 (an oversized packet, or a schema-complexity rejection for many sections) stops all analysis until the user changes settings. The message never mentions that lowering the packet budget is the relevant fix. Distinguish `API_KEY_INVALID` from other 400s, and for the others retry once as single sections first.
+
+**Nit**
+
+7. **N7.** The `development-csp` plugin's regex (`vite.config.ts`) expects `<meta http-equiv="Content-Security-Policy"` on one line, but `index.html` splits the tag across lines. The strip never matches, so the plugin is dead code. The dev server therefore runs with the production CSP; it works today, but the plugin is misleading.
+
+**Counts:** original findings: 2/2 Blockers fixed, 9/10 Majors fixed, 1 Major partially fixed (M7), 1 Minor rejection accepted. New issues: **0 Blocker, 3 Major, 3 Minor, 1 Nit**.
