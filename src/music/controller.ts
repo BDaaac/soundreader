@@ -109,11 +109,15 @@ export class MusicController {
         library: true,
         status: `Библиотека: ${musicLibrary.tracks.length} треков.`,
       });
-    } catch {
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError')
+        return false;
       this.update({
         status:
           'Не удалось открыть библиотеку. Проверьте доступ и файлы library.json / ambient.json.',
       });
+      return false;
     }
   }
   async start() {

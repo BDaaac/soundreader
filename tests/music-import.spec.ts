@@ -61,3 +61,62 @@ for (const mode of ['zip', 'files'])
       'Тихий берег',
     );
   });
+
+test('reimports and startup sweep remove obsolete OPFS libraries; invalid import preserves active audio', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByLabel('Добавить книгу')
+    .setInputFiles({
+      name: 'storage.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Глава 1\n\nМузыка. '.repeat(10)),
+    });
+  await openPanel(page, 'Сцена / Музыка');
+  const fixture = mobileMusicFixture();
+  const directories = () =>
+    page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const names: string[] = [];
+      for await (const [name] of root.entries())
+        if (name.startsWith('music-import-')) names.push(name);
+      return names;
+    });
+  let previous = '';
+  for (let i = 0; i < 3; i++) {
+    await page
+      .getByLabel('Импортировать ZIP')
+      .setInputFiles({
+        name: `music${i}.zip`,
+        mimeType: 'application/zip',
+        buffer: fixture.zip,
+      });
+    await expect(
+      page.getByText('Библиотека сохранена на устройстве.'),
+    ).toBeVisible();
+    const names = await directories();
+    expect(names).toHaveLength(1);
+    expect(names[0]).not.toBe(previous);
+    previous = names[0];
+  }
+  await page
+    .getByLabel('Импортировать ZIP')
+    .setInputFiles({
+      name: 'bad.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from('invalid zip'),
+    });
+  await expect(page.locator('.music-import [role="alert"]')).toBeVisible();
+  expect(await directories()).toEqual([previous]);
+  await page.evaluate(async () => {
+    await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle('music-import-interrupted', { create: true });
+  });
+  await page.reload();
+  await expect.poll(directories).toEqual([previous]);
+  await openPanel(page, 'Сцена / Музыка');
+  await page.getByRole('button', { name: 'Включить звук' }).click();
+  await expect(page.getByTestId('playing-track')).toContainText('Тихий берег');
+});

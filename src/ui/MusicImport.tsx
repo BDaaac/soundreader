@@ -14,7 +14,10 @@ export function MusicImport() {
     try {
       await music.pause();
       await importMusic(files);
-      await music.connect(true);
+      if (!(await music.connect(true)))
+        throw new Error(
+          'Библиотека сохранена, но не удалось включить её. Попробуйте подключить заново.',
+        );
       setDone(true);
     } catch (e) {
       setError(
