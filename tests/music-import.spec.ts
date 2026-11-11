@@ -66,13 +66,11 @@ test('reimports and startup sweep remove obsolete OPFS libraries; invalid import
   page,
 }) => {
   await page.goto('/');
-  await page
-    .getByLabel('Добавить книгу')
-    .setInputFiles({
-      name: 'storage.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('Глава 1\n\nМузыка. '.repeat(10)),
-    });
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'storage.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Глава 1\n\nМузыка. '.repeat(10)),
+  });
   await openPanel(page, 'Сцена / Музыка');
   const fixture = mobileMusicFixture();
   const directories = () =>
@@ -85,13 +83,11 @@ test('reimports and startup sweep remove obsolete OPFS libraries; invalid import
     });
   let previous = '';
   for (let i = 0; i < 3; i++) {
-    await page
-      .getByLabel('Импортировать ZIP')
-      .setInputFiles({
-        name: `music${i}.zip`,
-        mimeType: 'application/zip',
-        buffer: fixture.zip,
-      });
+    await page.getByLabel('Импортировать ZIP').setInputFiles({
+      name: `music${i}.zip`,
+      mimeType: 'application/zip',
+      buffer: fixture.zip,
+    });
     await expect(
       page.getByText('Библиотека сохранена на устройстве.'),
     ).toBeVisible();
@@ -100,13 +96,11 @@ test('reimports and startup sweep remove obsolete OPFS libraries; invalid import
     expect(names[0]).not.toBe(previous);
     previous = names[0];
   }
-  await page
-    .getByLabel('Импортировать ZIP')
-    .setInputFiles({
-      name: 'bad.zip',
-      mimeType: 'application/zip',
-      buffer: Buffer.from('invalid zip'),
-    });
+  await page.getByLabel('Импортировать ZIP').setInputFiles({
+    name: 'bad.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from('invalid zip'),
+  });
   await expect(page.locator('.music-import [role="alert"]')).toBeVisible();
   expect(await directories()).toEqual([previous]);
   await page.evaluate(async () => {

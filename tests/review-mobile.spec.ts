@@ -114,18 +114,16 @@ test('slider previews until release, last page completes book, sorting exposes s
   page,
 }) => {
   await page.goto('/');
-  await page
-    .getByLabel('Добавить книгу')
-    .setInputFiles({
-      name: 'finish.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(
-        Array.from(
-          { length: 10 },
-          (_, i) => `Глава ${i + 1}\n\nКороткая глава.\n\n`,
-        ).join(''),
-      ),
-    });
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'finish.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(
+      Array.from(
+        { length: 10 },
+        (_, i) => `Глава ${i + 1}\n\nКороткая глава.\n\n`,
+      ).join(''),
+    ),
+  });
   await openPanel(page, 'Оформление');
   await page.getByRole('button', { name: 'Закрыть: Оформление' }).click();
   const slider = page.getByRole('slider', { name: 'Положение в книге' });
@@ -153,13 +151,11 @@ test('desktop arrow click leaves keyboard paging available', async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
-  await page
-    .getByLabel('Добавить книгу')
-    .setInputFiles({
-      name: 'keys.epub',
-      mimeType: 'application/epub+zip',
-      buffer: fixtureEpub(),
-    });
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'keys.epub',
+    mimeType: 'application/epub+zip',
+    buffer: fixtureEpub(),
+  });
   await page.getByTestId('reader').focus();
   await page.getByRole('button', { name: 'Следующая страница' }).click();
   await page.waitForTimeout(400);
@@ -171,19 +167,16 @@ test('long-book search yields to input and cancels obsolete results', async ({
   page,
 }) => {
   await page.goto('/');
-  await page
-    .getByLabel('Добавить книгу')
-    .setInputFiles({
-      name: 'search.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(
-        Array.from(
-          { length: 2061 },
-          (_, i) =>
-            `Глава ${i + 1}\n\n${'Вымышленная история. '.repeat(80)}\n\n`,
-        ).join(''),
-      ),
-    });
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'search.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(
+      Array.from(
+        { length: 2061 },
+        (_, i) => `Глава ${i + 1}\n\n${'Вымышленная история. '.repeat(80)}\n\n`,
+      ).join(''),
+    ),
+  });
   await openPanel(page, 'Поиск в книге');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
