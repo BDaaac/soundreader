@@ -49,7 +49,7 @@ def test_failed_layer_is_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
     def broken(path: Path) -> None:
         calls.append(path)
-        raise ValueError("private diagnostic must not escape into the report")
+        raise ValueError("local error detail")
 
     monkeypatch.setattr("soundlib.tagging.features", broken)
     store = Store(tmp_path)
@@ -69,6 +69,6 @@ def test_failed_layer_is_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert (
         first["errors"]
         == second["errors"]
-        == [{"id": "t1", "layer": "features", "reason": "ValueError"}]
+        == [{"id": "t1", "layer": "features", "reason": "ValueError: local error detail"}]
     )
     store.close()

@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .db import Store
@@ -9,6 +10,8 @@ from .models import Demand
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="SoundReader local music toolkit")
     parser.add_argument("--workdir", type=Path, default=Path(".soundlib"))
     commands = parser.add_subparsers(dest="command", required=True)
@@ -22,9 +25,10 @@ def main() -> None:
     p.add_argument("--kind", choices=["bgm", "ambient"], default="bgm")
     p.add_argument("--blind", action="store_true")
     p.add_argument("--no-clap", action="store_true")
-    p.add_argument("--model", default="gemini-3.8-flash")
+    p.add_argument("--model", default="gemini-3.1-flash-lite")
+    p.add_argument("--limit", type=int)
     p = commands.add_parser("evaluate")
-    p.add_argument("--output", type=Path, default=Path(".soundlib/accuracy.json"))
+    p.add_argument("--output", type=Path)
     p = commands.add_parser("search")
     p.add_argument("query")
     p.add_argument("--limit", type=int, default=10)
@@ -37,10 +41,14 @@ def main() -> None:
     p.add_argument("rating", type=int, choices=[-1, 0, 1])
     p.add_argument("--tags", help="JSON object of final tags")
     p.add_argument("--simulated", action="store_true")
+    p = commands.add_parser("carry-review", help="Explicitly copy a superseded source review")
+    p.add_argument("old_id")
+    p.add_argument("new_id")
     p = commands.add_parser("process")
     p.add_argument("--bgm-lufs", type=float, default=-21)
     p.add_argument("--ambient-lufs", type=float, default=-30)
     p.add_argument("--fade", type=float, default=2.5)
+    p.add_argument("--workers", type=int, default=1)
     p = commands.add_parser("export")
     p.add_argument("root", type=Path)
     p = commands.add_parser("schemas")
@@ -53,13 +61,15 @@ def main() -> None:
         elif args.command == "tag":
             from .tagging import tag_library
 
-            result = tag_library(store, args.kind, args.blind, not args.no_clap, args.model)
+            result = tag_library(
+                store, args.kind, args.blind, not args.no_clap, args.model, args.limit
+            )
         elif args.command == "evaluate":
             from .db import atomic_json
             from .evaluate import accuracy_report
 
             result = accuracy_report(store)
-            atomic_json(args.output, result)
+            atomic_json(args.output or store.root / "accuracy.json", result)
         elif args.command == "search":
             from .clap import Clap
 
@@ -71,6 +81,15 @@ def main() -> None:
 
             uvicorn.run(create_app(store.root), host="127.0.0.1", port=args.port)
             return
+        elif args.command == "carry-review":
+            from .review import review_track
+
+            old = store.get(args.old_id)
+            if old.get("superseded_by") != args.new_id or not old["reviewed"]:
+                raise ValueError("Old track must be reviewed and superseded by the new track")
+            result = review_track(
+                store, args.new_id, old["rating"], old["tags"], old.get("simulated_review", False)
+            )
         elif args.command == "rate":
             from .review import review_track
 
@@ -84,7 +103,9 @@ def main() -> None:
         elif args.command == "process":
             from .process import process_library
 
-            result = process_library(store, args.bgm_lufs, args.ambient_lufs, args.fade)
+            result = process_library(
+                store, args.bgm_lufs, args.ambient_lufs, args.fade, args.workers
+            )
         elif args.command == "export":
             from .export import export_library
 

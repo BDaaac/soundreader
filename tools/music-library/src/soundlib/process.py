@@ -100,7 +100,9 @@ def run(command: list[str]) -> str:
 def _process_track(root: Path, track: dict[str, Any], target: float, fade: float) -> dict[str, Any]:
     directory = root / "processed"
     directory.mkdir(exist_ok=True)
-    key = fingerprint(["process-v2", track["hash"], target, fade])
+    feature = track.get("proposals", {}).get("normal", {}).get("layers", {}).get("features", {})
+    bpm = feature.get("evidence", {}).get("bpm", 0)
+    key = fingerprint(["process-v2", track["hash"], target, fade, bpm])
     output = directory / (track["id"] + "-" + key[:12] + ".opus")
     old = track.get("processed", {})
     if old.get("key") == key and output.exists() and digest(output) == old.get("output_hash"):
@@ -157,8 +159,6 @@ def _process_track(root: Path, track: dict[str, Any], target: float, fade: float
             encode_gain(gain)
             mode = "linear_peak_limited"
         duration = float(probe(temporary)["duration"])
-        feature = track.get("proposals", {}).get("normal", {}).get("layers", {}).get("features", {})
-        bpm = feature.get("evidence", {}).get("bpm", 0)
         # Reuse the decoded source: pure linear scaling does not change spectral similarity.
         trimmed = signal[round(start * 22050) : round(end * 22050)]
         loop, confidence = loop_points(trimmed, 22050, bpm, fade=fade)

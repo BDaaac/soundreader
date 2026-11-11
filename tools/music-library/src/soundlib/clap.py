@@ -29,11 +29,31 @@ CUES = {
     "travel": "adventurous wandering journey travelling rhythmic instrumental music",
 }
 SETTINGS = {
-    "eastern_fantasy": "traditional Chinese fantasy music with guqin guzheng erhu dizi and pipa",
-    "western_fantasy": "medieval European fantasy music with orchestra strings horns harp lute",
-    "modern": "modern contemporary urban music with electric guitar piano and drums",
-    "scifi": "futuristic science fiction electronic synthesizer space music",
-    "neutral": "simple neutral instrumental background music without a distinct cultural style",
+    "eastern_fantasy": [
+        "Chinese traditional music, East Asian pentatonic melody",
+        "Wuxia and xianxia soundtrack, plucked guqin guzheng pipa and bowed erhu with dizi flute",
+        "Chinese fantasy instrumental music with bamboo flute and delicate plucked strings",
+    ],
+    "western_fantasy": [
+        "medieval European fantasy music with lute harp and strings",
+        "Western fantasy soundtrack, symphonic orchestra with brass horns and violins",
+        "Celtic medieval instrumental music",
+    ],
+    "modern": [
+        "contemporary urban instrumental music with electric guitar and drums",
+        "modern pop rock music",
+        "contemporary jazz piano music",
+    ],
+    "scifi": [
+        "science fiction electronic synthesizer space soundtrack",
+        "futuristic electronic music",
+        "cosmic synthesizer science fiction music",
+    ],
+    "neutral": [
+        "simple background music without a distinct cultural style",
+        "generic instrumental background music",
+        "minimal instrumental accompaniment",
+    ],
 }
 
 
@@ -82,9 +102,14 @@ class Clap:
         temporary.replace(path)
         return vector
 
-    def classify(self, vector: npt.NDArray[Any], prompts: dict[Any, str]) -> dict[str, Any]:
+    def classify(self, vector: npt.NDArray[Any], prompts: dict[Any, Any]) -> dict[str, Any]:
         labels = list(prompts)
-        scores = self.text(list(prompts.values())) @ vector
+        scores = np.array(
+            [
+                float(np.mean(self.text([value] if isinstance(value, str) else value) @ vector))
+                for value in prompts.values()
+            ]
+        )
         probabilities = np.exp((scores - scores.max()) * 10)
         probabilities /= probabilities.sum()
         winner = int(np.argmax(scores))
@@ -98,8 +123,15 @@ class Clap:
 
     def propose(self, track: dict[str, Any]) -> dict[str, Any]:
         vector = self.audio(track)
-        prompts: dict[str, dict[Any, str]] = {
-            "cue": CUES,
+        prompts: dict[str, dict[Any, Any]] = {
+            "cue": {
+                cue: [
+                    description,
+                    description
+                    + ", Chinese wuxia xianxia soundtrack with guqin erhu pipa and dizi",
+                ]
+                for cue, description in CUES.items()
+            },
             "setting": SETTINGS,
             "intensity": {
                 1: "soft quiet calm low energy music",
