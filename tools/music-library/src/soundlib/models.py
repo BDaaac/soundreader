@@ -4,12 +4,40 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
-Cue = Literal["slice_of_life", "comedy", "mystery", "tension", "battle", "epic", "sorrow",
-              "romance", "awe", "dread", "triumph", "aftermath", "travel"]
+Cue = Literal[
+    "slice_of_life",
+    "comedy",
+    "mystery",
+    "tension",
+    "battle",
+    "epic",
+    "sorrow",
+    "romance",
+    "awe",
+    "dread",
+    "triumph",
+    "aftermath",
+    "travel",
+]
 Setting = Literal["eastern_fantasy", "western_fantasy", "modern", "scifi", "neutral"]
-Ambient = Literal["rain", "storm", "wind", "forest", "river", "sea", "cave", "night_insects",
-                  "campfire", "tavern", "crowd", "city", "market", "temple",
-                  "battlefield_distant", "none"]
+Ambient = Literal[
+    "rain",
+    "storm",
+    "wind",
+    "forest",
+    "river",
+    "sea",
+    "cave",
+    "night_insects",
+    "campfire",
+    "tavern",
+    "crowd",
+    "city",
+    "market",
+    "temple",
+    "battlefield_distant",
+    "none",
+]
 Intensity = Literal[1, 2, 3]
 Confidence = Annotated[float, Field(ge=0, le=1)]
 

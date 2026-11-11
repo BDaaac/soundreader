@@ -18,9 +18,14 @@ CATEGORY_CUES = {
 
 def accuracy_report(store: Store) -> dict[str, Any]:
     labels = list(get_args(Cue))
-    report: dict[str, Any] = {"mapping": CATEGORY_CUES, "labels": labels,
-                              "notes": "Rows=true, columns=predicted. Features abstain on cue.",
-                              "layers": {}, "unmapped": [], "evaluated_tracks": 0}
+    report: dict[str, Any] = {
+        "mapping": CATEGORY_CUES,
+        "labels": labels,
+        "notes": "Rows=true, columns=predicted. Features abstain on cue.",
+        "layers": {},
+        "unmapped": [],
+        "evaluated_tracks": 0,
+    }
     pairs = []
     for track in store.tracks("bgm"):
         category = Path(track["source_path"]).parent.name
@@ -35,7 +40,9 @@ def accuracy_report(store: Store) -> dict[str, Any]:
         matrix = [[0 for _ in labels] for _ in labels]
         predicted = correct = 0
         for actual, proposals in pairs:
-            proposal = proposals["merged"] if name == "combined" else proposals["layers"].get(name, {})
+            proposal = (
+                proposals["merged"] if name == "combined" else proposals["layers"].get(name, {})
+            )
             # Unsupported cue defaults are not model predictions.
             if name == "combined" and proposal.get("field_confidence", {}).get("cue", 0) == 0:
                 continue
@@ -45,9 +52,12 @@ def accuracy_report(store: Store) -> dict[str, Any]:
             predicted += 1
             correct += guess == actual
             matrix[labels.index(actual)][labels.index(guess)] += 1
-        report["layers"][name] = {"predicted": predicted, "correct": correct,
-                                   "accuracy": correct / predicted if predicted else None,
-                                   "coverage": predicted / len(pairs) if pairs else 0,
-                                   "confusion_matrix": matrix}
+        report["layers"][name] = {
+            "predicted": predicted,
+            "correct": correct,
+            "accuracy": correct / predicted if predicted else None,
+            "coverage": predicted / len(pairs) if pairs else 0,
+            "confusion_matrix": matrix,
+        }
     report["tag_run"] = store.cached("last_tag_blind")
     return report

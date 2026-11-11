@@ -1,0 +1,12 @@
+{
+  "bookId": "demo",
+  "title": "Demonstration demand",
+  "scenes": 100,
+  "chapters": 10,
+  "cue": {"slice_of_life": 0.4, "battle": 0.3, "mystery": 0.2, "awe": 0.1},
+  "intensity": {"1": 0.4, "2": 0.3, "3": 0.3},
+  "setting": {"eastern_fantasy": 0.95, "neutral": 0.05},
+  "cue_by_setting": {},
+  "ambient": {"forest": 0.8, "rain": 0.2},
+  "leitmotif_candidates": []
+}

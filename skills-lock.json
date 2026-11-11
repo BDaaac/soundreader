@@ -19,6 +19,12 @@
       "skillPath": "skills/gemini-api-dev/SKILL.md",
       "computedHash": "2c338d42a048caa70b103b4bbfccbf680a8d2a632289e7bf8decb66f6c001c91"
     },
+    "pytest-coverage": {
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "skillPath": "skills/pytest-coverage/SKILL.md",
+      "computedHash": "5ebf8e7f62e91d2d6a41517055be778fc7bf962dd710a556a9b6c1216b511b07"
+    },
     "uv": {
       "source": "astral-sh/agent-plugins",
       "sourceType": "github",

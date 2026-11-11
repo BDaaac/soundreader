@@ -106,6 +106,8 @@ def main() -> None:
                     "slots": [s.model_dump() for s in palette(demand)],
                 }
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if result.get("errors"):
+            raise SystemExit(1)
     finally:
         store.close()
 

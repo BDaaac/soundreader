@@ -13,7 +13,13 @@ def palette(demand: Demand, size: int = 30) -> list[Slot]:
         slots = demand.suggested_palette.slots
         if not 25 <= sum(s.count for s in slots) <= 40:
             raise ValueError("Supplied palette must contain 25–40 tracks")
-        return slots
+        combined: Counter[tuple[str, str, int]] = Counter()
+        for slot in slots:
+            combined[(slot.cue, slot.setting, slot.intensity)] += slot.count
+        return [
+            Slot.model_validate(dict(cue=c, setting=s, intensity=i, count=n))
+            for (c, s, i), n in combined.items()
+        ]
     if not demand.cue or sum(demand.cue.values()) <= 0:
         return []
     # Form a joint distribution, taking setting-specific cue evidence when available.
@@ -31,19 +37,21 @@ def palette(demand: Demand, size: int = 30) -> list[Slot]:
         return []
     counts: Counter[tuple[str, str, int]] = Counter()
     for cue, proportion in demand.cue.items():
-        if proportion >= .02:
+        if proportion >= 0.02:
             candidates = [key for key in weights if key[0] == cue]
             if not candidates:
-                key = (cue, max(settings, key=lambda s: settings[s]), 2)
-                weights[key] = proportion
-                candidates = [key]
+                fallback_key = (cue, max(settings, key=lambda s: settings[s]), 2)
+                weights[fallback_key] = proportion
+                candidates = [fallback_key]
             counts[max(candidates, key=lambda k: weights[k])] += 1
     total_weight = sum(weights.values())
     while counts.total() < size:
         key = max(weights, key=lambda k: size * weights[k] / total_weight - counts[k])
         counts[key] += 1
-    return [Slot.model_validate(dict(cue=c, setting=s, intensity=i, count=n))
-            for (c, s, i), n in sorted(counts.items())]
+    return [
+        Slot.model_validate(dict(cue=c, setting=s, intensity=i, count=n))
+        for (c, s, i), n in sorted(counts.items())
+    ]
 
 
 def gaps(demand: Demand, tracks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -60,9 +68,16 @@ def gaps(demand: Demand, tracks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if have < slot.count:
             result.append({**slot.model_dump(), "available": have, "missing": slot.count - have})
     for ambient, weight in demand.ambient.items():
-        if weight > 0 and ambient != "none" and not any(
-            t["kind"] == "ambient" and t["reviewed"] and t["rating"] >= 0
-            and t.get("tags", {}).get("ambient") == ambient for t in tracks
+        if (
+            weight > 0
+            and ambient != "none"
+            and not any(
+                t["kind"] == "ambient"
+                and t["reviewed"]
+                and t["rating"] >= 0
+                and t.get("tags", {}).get("ambient") == ambient
+                for t in tracks
+            )
         ):
             result.append({"ambient": ambient, "missing": 1})
     return result

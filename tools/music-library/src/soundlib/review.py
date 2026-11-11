@@ -71,11 +71,13 @@ def create_app(root: Path) -> FastAPI:
             store.close()
 
     @app.post("/api/tracks/{track_id}")
-    async def save(track_id: str, request: Request) -> dict[str, Any]:
-        body = await request.json()
+    def save(track_id: str, body: dict[str, Any]) -> dict[str, Any]:
         store = Store(root)
         try:
-            return review_track(store, track_id, body.get("rating"), body.get("tags"))
+            rating = body.get("rating")
+            if not isinstance(rating, int):
+                raise ValueError("Missing integer rating")
+            return review_track(store, track_id, rating, body.get("tags"))
         except KeyError as exc:
             raise HTTPException(404, "Трек не найден") from exc
         except (ValueError, ValidationError) as exc:

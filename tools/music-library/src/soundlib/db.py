@@ -39,12 +39,16 @@ class Store:
         if kind:
             query += " WHERE kind=?"
             args = (kind,)
-        return [json.loads(row[0]) for row in self.connection.execute(query + " ORDER BY hash", args)]
+        return [
+            json.loads(row[0]) for row in self.connection.execute(query + " ORDER BY hash", args)
+        ]
 
     def save(self, track: dict[str, Any]) -> None:
         with self.connection:
-            self.connection.execute("INSERT OR REPLACE INTO tracks VALUES (?,?,?)",
-                                    (track["hash"], track["kind"], json.dumps(track, allow_nan=False)))
+            self.connection.execute(
+                "INSERT OR REPLACE INTO tracks VALUES (?,?,?)",
+                (track["hash"], track["kind"], json.dumps(track, allow_nan=False)),
+            )
 
     def cached(self, key: str) -> Any:
         row = self.connection.execute("SELECT data FROM cache WHERE key=?", (key,)).fetchone()
@@ -52,8 +56,10 @@ class Store:
 
     def cache(self, key: str, data: Any) -> None:
         with self.connection:
-            self.connection.execute("INSERT OR REPLACE INTO cache VALUES (?,?)",
-                                    (key, json.dumps(data, allow_nan=False)))
+            self.connection.execute(
+                "INSERT OR REPLACE INTO cache VALUES (?,?)",
+                (key, json.dumps(data, allow_nan=False)),
+            )
 
     def get(self, track_id: str) -> dict[str, Any]:
         for track in self.tracks():
@@ -65,5 +71,7 @@ class Store:
 def atomic_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+    temp.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
+    )
     temp.replace(path)

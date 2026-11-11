@@ -24,7 +24,14 @@ dependencies = [
 clap = ["transformers==4.57.3", "torch==2.9.1"]
 
 [dependency-groups]
-dev = ["pytest==8.4.2", "ruff==0.14.4", "mypy==1.18.2", "httpx==0.28.1", "types-jsonschema==4.25.1.20251009"]
+dev = [
+    "pytest==8.4.2",
+    "ruff==0.14.4",
+    "mypy==1.18.2",
+    "httpx==0.28.1",
+    "types-jsonschema==4.25.1.20251009",
+    "pytest-cov==7.0.0",
+]
 
 [project.scripts]
 soundlib = "soundlib.cli:main"
@@ -46,4 +53,4 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--basetemp=.runs/pytest"
+addopts = "--basetemp=.pytest_tmp"

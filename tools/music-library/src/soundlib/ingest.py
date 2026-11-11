@@ -11,8 +11,12 @@ EXTENSIONS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav"}
 
 
 def probe(path: Path) -> dict[str, Any]:
-    result = subprocess.run(["ffprobe", "-v", "error", "-show_format", "-of", "json", str(path)],
-                            capture_output=True, check=True, encoding="utf-8")
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_format", "-of", "json", str(path)],
+        capture_output=True,
+        check=True,
+        encoding="utf-8",
+    )
     return dict(json.loads(result.stdout)["format"])
 
 
@@ -41,16 +45,26 @@ def ingest(store: Store, folder: Path, kind: str = "bgm") -> dict[str, Any]:
             info = probe(path)
             tags = audio.tags if audio and audio.tags else {}
 
-            def tag(name: str, fallback: str = "") -> str:
-                value = tags.get(name, [fallback])
+            def tag(name: str, fallback: str = "", metadata: Any = tags) -> str:
+                value = metadata.get(name, [fallback])
                 return str(value[0]) if isinstance(value, list) else str(value)
 
-            track = {"hash": file_hash, "id": ("a" if kind == "ambient" else "t") + file_hash[:20],
-                     "kind": kind, "source_path": absolute, "paths": [absolute],
-                     "title": tag("title", path.stem), "album": tag("album"),
-                     "artist": tag("artist"), "duration": float(info["duration"]),
-                     "source": "user-supplied", "license": "personal-use", "attribution": None,
-                     "reviewed": False, "rating": 0}
+            track = {
+                "hash": file_hash,
+                "id": ("a" if kind == "ambient" else "t") + file_hash[:20],
+                "kind": kind,
+                "source_path": absolute,
+                "paths": [absolute],
+                "title": tag("title", path.stem),
+                "album": tag("album"),
+                "artist": tag("artist"),
+                "duration": float(info["duration"]),
+                "source": "user-supplied",
+                "license": "personal-use",
+                "attribution": None,
+                "reviewed": False,
+                "rating": 0,
+            }
             store.save(track)
             existing[file_hash] = track
             added += 1

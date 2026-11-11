@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AmbientTrack": {
+      "additionalProperties": false,
+      "properties": {
+        "ambient": {
+          "enum": [
+            "rain",
+            "storm",
+            "wind",
+            "forest",
+            "river",
+            "sea",
+            "cave",
+            "night_insects",
+            "campfire",
+            "tavern",
+            "crowd",
+            "city",
+            "market",
+            "temple",
+            "battlefield_distant",
+            "none"
+          ],
+          "title": "Ambient",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[ta][a-z0-9]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^ambient/a[a-z0-9]+\\.opus$",
+          "title": "Path",
+          "type": "string"
+        },
+        "loudness_lufs": {
+          "title": "Loudness Lufs",
+          "type": "number"
+        },
+        "duration": {
+          "exclusiveMinimum": 0,
+          "title": "Duration",
+          "type": "number"
+        },
+        "loop": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Loop",
+          "type": "array"
+        },
+        "reviewed": {
+          "title": "Reviewed",
+          "type": "boolean"
+        },
+        "rating": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "title": "Rating",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ambient",
+        "id",
+        "path",
+        "loudness_lufs",
+        "duration",
+        "loop",
+        "reviewed",
+        "rating"
+      ],
+      "title": "AmbientTrack",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/AmbientTrack"
+  },
+  "title": "AmbientLibrary",
+  "type": "array"
+}

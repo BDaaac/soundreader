@@ -15,7 +15,7 @@ progress{width:150px;accent-color:var(--accent)}#status{min-height:26px;color:#8
 @media(max-width:600px){main{margin:20px auto}h1{font-size:28px}header{gap:12px}.actions button{flex:1}}
 </style>
 <header><strong>SoundReader</strong><span>Отбор музыки</span><span id="progress"></span><progress id="bar"></progress>
-<label>Показать <select id="filter"><option value="unreviewed">Непроверенные</option><option value="low">Низкая уверенность</option><option value="all">Все треки</option></select></label></header>
+<label>Показать <select id="filter"><option value="unreviewed">Непроверенные</option><option value="low">Низкая уверенность</option><option value="junk">Проверить качество</option><option value="all">Все треки</option></select></label></header>
 <main><div id="status" role="status" aria-live="polite"></div><section id="track">
 <div id="position" class="metadata"></div><h1 id="title"></h1><div id="meta" class="metadata"></div>
 <audio id="player" controls preload="none"></audio><div class="hint">40 секунд из середины трека · <kbd>Пробел</kbd> — воспроизвести / пауза</div>
@@ -29,7 +29,7 @@ const $=id=>document.getElementById(id), token='__TOKEN__';
 let all=[], schemas={}, list=[], index=0, editing=false, saving=false;
 const labels={cue:'Сцена',intensity:'Интенсивность',setting:'Сеттинг',vocals:'Вокал',ambient:'Окружение'};
 const ru={slice_of_life:'Повседневность',comedy:'Комедия',mystery:'Тайна',tension:'Напряжение',battle:'Бой',epic:'Величие',sorrow:'Печаль',romance:'Романтика',awe:'Чудо',dread:'Ужас',triumph:'Триумф',aftermath:'Последствия',travel:'Путешествие',eastern_fantasy:'Восточное фэнтези',western_fantasy:'Западное фэнтези',modern:'Современность',scifi:'Научная фантастика',neutral:'Нейтральный',rain:'Дождь',storm:'Гроза',wind:'Ветер',forest:'Лес',river:'Река',sea:'Море',cave:'Пещера',night_insects:'Ночные насекомые',campfire:'Костёр',tavern:'Таверна',crowd:'Толпа',city:'Город',market:'Рынок',temple:'Храм',battlefield_distant:'Далёкий бой',none:'Нет',true:'Да',false:'Нет'};
-function filtered(){list=all.filter(t=>$('filter').value==='all'||($('filter').value==='low'?(t.proposal?.confidence||0)<.6:!t.reviewed));index=Math.min(index,Math.max(0,list.length-1));render()}
+function filtered(){list=all.filter(t=>$('filter').value==='all'||($('filter').value==='low'?(t.proposal?.confidence||0)<.6:$('filter').value==='junk'?t.proposals?.normal?.layers?.features?.evidence?.junk:!t.reviewed));index=Math.min(index,Math.max(0,list.length-1));render()}
 function render(){editing=false;$('edit').textContent='E · Изменить';$('player').pause();const done=all.filter(t=>t.reviewed).length;$('progress').textContent=`Проверено ${done} из ${all.length}`;$('bar').max=all.length;$('bar').value=done;$('track').hidden=!list.length;
 if(!list.length){$('status').textContent='В этом фильтре нет треков. Выберите «Все треки» или добавьте музыку через ingest.';return}
 $('status').textContent='';const t=list[index];$('position').textContent=`Трек ${index+1} из ${list.length}`;$('title').textContent=t.title;$('meta').textContent=[t.artist,t.album,`${Math.round(t.duration)} с`].filter(Boolean).join(' / ');$('player').src='/audio/'+t.id;
@@ -38,7 +38,7 @@ $('tags').replaceChildren();for(const [key,definition] of Object.entries(schemas
 for(const value of definition.enum||[false,true]){const o=document.createElement('option');o.value=value;o.textContent=ru[value]||value;select.append(o)}select.value=String(t.tags?.[key]??t.proposal?.tags?.[key]??select.options[0].value);label.append(select);$('tags').append(label)}
 $('evidence').textContent=JSON.stringify(t.proposals?.normal||{},null,2);$('prev').disabled=index===0;$('next').disabled=index===list.length-1}
 async function save(rating){if(saving||!list.length)return;saving=true;const t=list[index],tags={};for(const s of $('tags').querySelectorAll('select'))tags[s.dataset.key]=s.dataset.key==='intensity'?Number(s.value):s.dataset.key==='vocals'?s.value==='true':s.value;
-try{const response=await fetch('/api/tracks/'+t.id,{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':token},body:JSON.stringify({rating,tags})});if(!response.ok)throw Error('Не удалось сохранить. Проверьте соединение и теги.');Object.assign(t,await response.json());if($('filter').value==='all'&&index<list.length-1)index++;filtered()}catch(e){$('status').textContent=e.message}finally{saving=false}}
+try{const response=await fetch('/api/tracks/'+t.id,{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':token},body:JSON.stringify({rating,tags})});if(!response.ok)throw Error('Не удалось сохранить. Проверьте соединение и теги.');Object.assign(t,await response.json());if($('filter').value!=='unreviewed'&&index<list.length-1)index++;filtered()}catch(e){$('status').textContent=e.message}finally{saving=false}}
 function edit(){editing=!editing;for(const s of $('tags').querySelectorAll('select'))s.disabled=!editing;$('edit').textContent=editing?'E · Завершить правку':'E · Изменить';if(editing)$('tags').querySelector('select')?.focus()}
 function move(delta){index=Math.max(0,Math.min(list.length-1,index+delta));render()}
 $('approve').onclick=()=>save(1);$('reject').onclick=()=>save(-1);$('edit').onclick=edit;$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('filter').onchange=()=>{index=0;filtered()};

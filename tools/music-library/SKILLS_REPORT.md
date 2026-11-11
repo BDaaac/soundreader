@@ -11,8 +11,14 @@ https://skills.sh/ before CLI searches. Searches: `python uv pytest`, `uv`, `pyt
 | gemini-api-dev (installed) | google-gemini/gemini-skills; 26.9K installs, 4,453 stars | Structured output with closed Pydantic enums, current documentation lookup; live accuracy impact unmeasured because API key absent. |
 | frontend-design (existing) | anthropics/skills; 1.1M installs, 192,966 stars | Russian single-track listening desk, visible shortcuts and restrained typography; throughput not measured with human reviewers. |
 
-Pytest candidate: github/awesome-copilot@pytest-coverage (13K installs, 41,043 stars).
-Installation result and actual use recorded below once finished.
+pytest-coverage installed from github/awesome-copilot (13K installs, 41,043 stars),
+recorded in skills-lock.json. Applied its annotated-coverage workflow to find untested
+review preview/validation routes and export corruption handling. Added real preview
+encoding, malformed-request, corrupted-output and duplicate-palette-slot regression checks.
+Measured suite coverage increased from 67% to 71% in the coverage runs (the final small
+rating validation adds two lines). This does not establish an effect on tagging accuracy.
+The skill's aspirational 100% coverage was not pursued with mirror/mock-only tests:
+real CLAP/CLI execution is verified by the 48-track run separately; live Gemini remains untested.
 Audio search found ffmpeg-audio-processing (168 installs) and librosa-audio (18).
 Not installed: low adoption and no demonstrated advantage over official filter/API docs.
 CLAP search mostly returned unrelated JS, vision-training and tokenization skills;
@@ -20,3 +26,21 @@ none installed. Used official Hugging Face model card and versioned transformers
 FastAPI combined search returned low-adoption templates, unnecessary for this small server;
 none installed. No Essentia skill or dependency: Windows backend is librosa/pyloudnorm.
 No claimed skill improvement in tagging accuracy or review throughput without measurement.
+
+Frontend application: a single listening desk with large serif track title, blue-grey
+controls, Segoe UI body text, left-aligned fields and a persistent progress header.
+This avoids a dashboard/card layout that slows sequential listening. No external assets.
+Visual quality and review speed have no measured improvement: browser host unavailable.
+
+Official references used:
+- https://skills.sh/ (leaderboard)
+- https://skills.sh/astral-sh/agent-plugins/uv
+- https://skills.sh/google-gemini/gemini-skills/gemini-api-dev
+- https://skills.sh/github/awesome-copilot/pytest-coverage
+- https://huggingface.co/laion/clap-htsat-unfused
+- https://github.com/huggingface/transformers/blob/v4.57.3/docs/source/en/model_doc/clap.md
+- https://aistudio.google.com/docs/structured-output.md
+
+The Gemini skill led to upgrading google-genai to 2.30.1 and its compatible Pydantic
+2.12.5 pin, and using the documented interactions structured-output API. That is a
+concrete implementation impact; its live correctness/accuracy remains unmeasured.
