@@ -30,10 +30,11 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
 }) => {
   await page.route('**/interactions', async (route) => {
     const request = route.request().postDataJSON() as { input: string };
-    const sections = [
-      ...request.input.matchAll(/SECTION (\d+)\nParagraphs: (\d+)/g),
-    ].map((match) => {
-      const count = Number(match[2]);
+    const input = JSON.parse(request.input) as {
+      sections: { section: number; paragraphCount: number }[];
+    };
+    const sections = input.sections.map((item) => {
+      const count = item.paragraphCount;
       const a = neutralAnalysis({
         hash: 'provider-does-not-echo-hash',
         paragraphs: Array(count).fill('fixture'),
@@ -45,7 +46,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
         { kind: 'character', name: 'Тестовый герой', dominance: 0.8 },
       ];
       a.entities = [{ kind: 'character', name: 'Тестовый герой' }];
-      return { section: Number(match[1]), analysis: a };
+      return { section: item.section, analysis: a };
     });
     const response =
       sections.length === 1 ? sections[0].analysis : { sections };

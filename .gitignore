@@ -12,3 +12,5 @@ coverage/
 .env*
 !.env.example
 .local/
+
+output/

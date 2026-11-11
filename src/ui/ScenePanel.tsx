@@ -1,3 +1,4 @@
+import { AnalysisImport } from './AnalysisImport';
 import { useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../storage/repository';
@@ -106,6 +107,7 @@ export function ScenePanel({
             'Анализ раздела остановлен. Нажмите «Проанализировать заново».'}
         </p>
       )}
+      <AnalysisImport bookId={chapter.bookId} />
       <button onClick={() => void queue.reanalyze(chapter, model)}>
         Проанализировать заново
       </button>

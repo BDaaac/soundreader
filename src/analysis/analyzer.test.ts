@@ -32,9 +32,10 @@ test('batch wire schema omits local fields, uses numeric enum and validates orde
   const args = create.mock.calls[0][0];
   expect(args.model).toBe('bulk-model');
   expect(args.store).toBe(false);
-  expect(args.input).toContain(
-    'Paragraphs: 2; last valid inclusive paragraph index: 1',
-  );
+  expect(JSON.parse(args.input).sections[0]).toMatchObject({
+    paragraphCount: 2,
+    lastParagraph: 1,
+  });
   expect(args.system_instruction).toContain(
     'exact English strings "vocals" and "lyrics"',
   );
