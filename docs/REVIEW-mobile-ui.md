@@ -138,3 +138,83 @@ The default `test:e2e` passes, but it does not cover touch paging (see B1).
 - `find-skills` (`.agents/skills/find-skills/SKILL.md`) was read to locate review skills. No new skill was installed: the locally installed `web-design-guidelines` already covers UI review.
 - `web-design-guidelines` was used as the rubric for touch targets, Back/dismiss behaviour, reduced motion, overscroll, safe areas and accessible names. It shaped Minor 2, Minor 5, Nit 1 and Nit 7.
 - **Real impact:** modest. The skills framed the checklist; they did not find the important problems. All Blocker and Major findings came from driving the real 2,061-section book with real touch sequences, instrumenting gesture events and measuring OPFS state and long tasks.
+
+## Re-review (2026-11-12, after `e9b1c10`, `540c4ed`, `1c52162`)
+
+Same method as the first review: real `Passivki.epub` (19 MB, 2,061 sections) in Playwright Pixel 7 emulation, with real touch through CDP `Input.dispatchTouchEvent`, a fresh dev server, and real OPFS. Scripts and screenshots stayed in a scratch folder outside the repository. The physical-device caveat from the first review still applies.
+
+**Verdict: merge-ready.** The Blocker and all four Majors are fixed and verified independently. No new Blocker or Major was found. Before relying on it daily, do one smoke test on the physical Pixel: paging, Back, and one real music ZIP. That test is a confirmation step, not a merge gate.
+
+### Checks (rerun)
+
+| Check                   | Result                                                         |
+| ----------------------- | -------------------------------------------------------------- |
+| `npm run lint`          | Pass                                                           |
+| `npm run typecheck`     | Pass                                                           |
+| `npm run test`          | Pass: 102 tests, 13 files                                      |
+| `npm run build`         | Pass (existing chunk-size advisory)                            |
+| `npm run test:e2e`      | Pass: 22 passed, 12 skipped (`CAPTURE_UI` screenshot matrices) |
+| `npm run test:e2e:prod` | Pass: 1 passed                                                 |
+| `npm run format:check`  | Pass                                                           |
+
+### Finding status
+
+- **B1 — fixed.** Real book, CDP touch:
+  - 20/20 consecutive taps at x = W−10 went forward.
+  - 20/20 taps at x = 10 went back, returning exactly to the starting page.
+  - 5/5 taps at x = W−30, y = 30 %, and 5/5 inside the text column.
+  - Swipes: 5/5 forward 200 px, 5/5 back 200 px, 3/3 fast 80 px, 3/3 slow 160 px.
+  - A vertical swipe does not turn the page. A centre tap shows the chrome and a second one hides it.
+  - `gestures.ts` now owns touch in capture phase on both the EPUB document and the host, so Foliate's snap no longer races the turn.
+- **M1 — fixed.**
+  - A fresh tab in the same profile restores the last book with state `{reader}` on top of a library entry, and Back goes to the library.
+  - A reload keeps the same history length, and Back still goes to the library.
+- **M2 — fixed.** Real OPFS:
+  - Three successful imports leave one `music-import-*` directory.
+  - A traversal ZIP is rejected and keeps that directory.
+  - A planted orphan directory is removed by the startup sweep, and the active library still resolves.
+  - Two concurrent imports both succeed and leave one directory (Web Lock).
+- **M3 — fixed at app level.** I generated a 608 MiB stored ZIP (4 × 150 MiB audio) and imported it in Chromium.
+  - Renderer peak private memory was **184 MB**, with a 54 MB JS heap. Before the fix the renderer held the whole archive plus copies.
+  - The inspection pass alone peaked at 133 MB in the renderer.
+  - All 638 MB were stored, in one directory.
+  - See the residual risk below about the browser process.
+- **M4 — fixed.** 4× CPU throttle, real book.
+  - No-match queries: longest task **86 ms** ("фыв") and 0 ms ("фывап"), against 2,593 / 2,081 ms before.
+  - The first cold scan takes 6.8 s end to end, but the UI stays responsive and shows "Ищем…".
+  - Typing "чжэнь" at 120 ms per key: longest task 134 ms, 18 results.
+- **Minor 1 — fixed.** During a real touch drag on the slider the position does not change, and the caption shows the target chapter and %. On release the reader navigates there. A single tap on the track also navigates.
+- **Minor 2 — fixed.** A tap above the Аа bottom sheet closes it.
+- **Minor 3 — fixed.** In-app ← (after opening and closing the TOC) goes to the library with `history.go`, and no duplicate entry is created.
+- **Minors 4–9 and the cheap Nits — fixed or accepted as described in HANDOFF.** I spot-checked these by code reading:
+  - the shared animation path;
+  - edge buttons with `tabIndex=-1` and mousedown prevented;
+  - auto-completion;
+  - `connect()` returning a boolean;
+  - the sort and app menus;
+  - TOC numbering removed and the TOC filter memoized;
+  - 700-weight and italic font faces.
+
+### Residual risk (not a merge blocker)
+
+- **The browser process grows during large OPFS writes.**
+  - During the 608 MiB import, Chromium's _browser_ process (not the renderer) peaked at about 1.0 GB private memory.
+  - Selecting the file without importing: 20 MB. Unzip with no writes: 28 MB.
+  - A plain OPFS copy of the same file with 64 KiB `createWritable().write()` calls, with no app code involved: 1.57 GB.
+  - So this comes from Chromium's writable-stream implementation, not from the app. It was measured on Windows headless Chromium and may differ on Android. Check it on the Pixel with a realistic library ZIP.
+  - If it shows up there, try writing larger Blob slices per call, or closing and reopening writables every N MB.
+
+### New findings from the fixes
+
+Minor:
+
+1. **Large music imports are slow and show no progress.** The 608 MiB archive took **137 s** on a desktop CPU, because it is decompressed twice in 16 KiB slices (`src/ui/importMusic.ts:144-151`, two calls at `:258`/`:265`). On a phone that can be several minutes behind a static "Импортируем библиотеку…". Fix: show bytes processed / total, and use larger slices (for example 256 KiB) for pass 1, which only counts audio bytes.
+
+Nit:
+
+1. `touchend` `preventDefault()` during an in-progress scroll logs the Chrome intervention "Ignored attempt to cancel a touchend event with cancelable=false…" (`src/reader/gestures.ts:69`). Check `e.cancelable` first.
+2. The slider preview % is section-based: "Глава 1152 … 56%". After release the reader shows the fraction-based "48%" (`src/ui/Reading.tsx`, progress caption). The jump in numbers looks odd; show the chapter only, or use the same fraction estimate.
+3. Auto-completion at `fraction ≥ 0.995` (`src/ui/Reading.tsx`, relocate callback) can mark this 2,061-section book "Прочитано" several short chapters before the end. Prefer the last-section/last-page rule alone.
+4. The sort choices put a literal "✓ " in their accessible name next to `aria-pressed`. Make it `aria-hidden`. The library overflow menu currently holds a single item ("Настройки").
+
+**Regressions:** none found. The analysis queue, scene sheet, music engine and controller, and both music-import e2e paths pass. Desktop keyboard paging after an edge click is covered by the new e2e. The only console error is the intervention warning above.
