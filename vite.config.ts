@@ -14,6 +14,8 @@ export default defineConfig({
         background_color: '#f4f6f9',
         display: 'standalone',
         icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
           {
             src: '/icon.svg',
             sizes: 'any',
@@ -23,7 +25,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['**/vendor/**/tests/**'],
         maximumFileSizeToCacheInBytes: 4000000,
       },
