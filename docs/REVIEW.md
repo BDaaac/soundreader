@@ -545,3 +545,30 @@ The probes and mutants were not committed, and the working tree is clean.
 - **Restore the model-wide backoff for 5xx and network errors, and keep per-section skip-ahead for timeouts only, with a 503 test.** After that the branch is **ready to merge with minors**: S2 and S3 can follow, and S4 goes to the backlog.
 
 **Counts:** R1, R2, R3 and R4 fixed; M7 is now fully fixed. Mutants: **11 of 16 killed**, 5 survived (S3). New issues: **0 Blocker, 1 Major, 2 Minor, 1 Nit**.
+
+## Re-review 3 resolution (2026-11-11)
+
+This table supersedes the preceding re-review verdicts. Implementation and regression tests: `7d25d87`.
+
+| Finding                  | Status      | Resolution and evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1 (Major)               | Fixed       | Network errors and 5xx use persisted model-wide exponential cooldown (30 seconds through one hour); they neither increment section failure/attempt counters nor split packets. Success clears the outage streak. Two one-hour simulations (503 and fetch failure), including navigation and queue recreation, assert at most seven requests, no blocked sections, no final cache, and successful recovery without exhausting the 20-request ledger. Timeouts retain skip-ahead and the three-singleton failure limit. |
+| S2 (Minor)               | Fixed       | Only consecutive identical singleton rejections of distinct sections trigger a systemic pause. A packet rejection followed by its rejected head blocks only that head, and neighbours continue. The N6 regression now uses the same rejection message for both calls.                                                                                                                                                                                                                                                 |
+| S3 (Minor)               | Fixed       | Added long unpunctuated indent/dash paragraphs, a short chapter inheriting wrapped document layout, navigation before the third timeout, a timeout interrupting identical 400s, and recovery of the earlier rejected section after a systemic pause. All five previously surviving mutations were individually applied, killed by these behavioral tests, and restored.                                                                                                                                               |
+| S4 (Nit, optional)       | Deferred    | The pre-existing lib.ru format (hard-wrapped prose with rare indents and no blank lines) still merges paragraphs. Supporting indent boundaries introduces another layout heuristic; leave this explicitly optional backlog item for dedicated fixtures rather than expand the final queue fix.                                                                                                                                                                                                                        |
+| R1, R2, R3, R4, M7       | Fixed       | Existing regressions pass; R3 now distinguishes provider outages from section timeouts, and R4 requires two distinct singleton rejections.                                                                                                                                                                                                                                                                                                                                                                            |
+| B1, B2, M1-M6, M8, N1-N7 | Still fixed | Full unit and browser suites pass. Earlier accepted Minor 7 rejection remains unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+
+Verification on this revision:
+
+| Check                   | Result                     |
+| ----------------------- | -------------------------- |
+| `npm run lint`          | PASS                       |
+| `npm run typecheck`     | PASS                       |
+| `npm test`              | PASS: 83 tests in 12 files |
+| `npm run build`         | PASS                       |
+| `npm run test:e2e`      | PASS: 6/6                  |
+| `npm run test:e2e:prod` | PASS: 1/1                  |
+| `npm run format:check`  | PASS                       |
+
+All API behavior is tested with deterministic mocks; no live Gemini quota was spent.

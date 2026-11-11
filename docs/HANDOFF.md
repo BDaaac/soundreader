@@ -1,5 +1,16 @@
 # SoundReader handoff
 
+## Fourth review remediation — latest handoff (2026-11-11)
+
+Commit `7d25d87` fixes S1/S2 and closes the five S3 test gaps. This section supersedes earlier descriptions of timeout and HTTP 400 handling; the authoritative finding table is [Re-review 3 resolution](REVIEW.md#re-review-3-resolution-2026-11-11).
+
+- Provider outages (5xx/network) now use a persisted model-wide exponential cooldown and do not count against section failures. One-hour outage regressions spend at most seven requests, keep sections pending, and recover automatically.
+- Timeouts still back off individual sections, skip ahead, and stop after three singleton failures with the existing UI retry.
+- Systemic HTTP 400 detection requires identical consecutive rejections of two distinct singleton sections. A packet and its rejected head no longer pause neighbours; earlier rejected sections are restored when configuration changes.
+- All five S3 mutations were killed by behavioral regression tests. Unit suite: 83 tests / 12 files; development e2e: 6/6; production offline e2e: 1/1. Lint, typecheck, build and format check also pass.
+- S4 remains an explicit optional backlog item: rare-indent hard-wrapped lib.ru TXT without blank lines still merges paragraphs. TXT production code was unchanged in this final round.
+- No live Gemini calls were made; API tests use mocks.
+
 ## Third review remediation ? latest handoff (2026-11-11)
 
 R1?R4 are fixed. This section supersedes earlier claims about TXT detection, timeout cooldown and systemic HTTP 400 handling. See the complete status matrix in [REVIEW.md](REVIEW.md#re-review-2-resolution-2026-11-11).
