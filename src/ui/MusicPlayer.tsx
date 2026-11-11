@@ -304,7 +304,13 @@ function BookAnalytics({
       <button disabled={!demand.scenes} onClick={download}>
         Экспорт demand.json
       </button>
-      <div className="histograms">
+      {!demand.chapters && (
+        <p className="hint">
+          Статистика появится после анализа глав. Включите анализ сцен в
+          настройках.
+        </p>
+      )}
+      <div className="histograms" hidden={!demand.chapters}>
         {(['cue', 'intensity', 'setting', 'ambient'] as const).map((kind) => (
           <section key={kind}>
             <h3>

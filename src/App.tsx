@@ -85,7 +85,13 @@ export function App() {
     try {
       open(await importBook(file));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось добавить книгу.');
+      setError(
+        e instanceof DOMException
+          ? 'Локальное хранилище недоступно. Проверьте свободное место и разрешения браузера.'
+          : e instanceof Error
+            ? e.message
+            : 'Не удалось добавить книгу.',
+      );
     } finally {
       setBusy(false);
     }

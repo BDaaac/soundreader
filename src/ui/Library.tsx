@@ -70,13 +70,22 @@ export function Library({
     try {
       await db.transaction(
         'rw',
-        [db.books, db.chapters, db.positions, db.queue, db.scenes],
+        [db.books, db.chapters, db.positions, db.queue, db.scenes, db.settings],
         async () => {
           await db.books.delete(b.id);
           await db.chapters.where('bookId').equals(b.id).delete();
           await db.positions.delete(b.id);
           await db.queue.where('bookId').equals(b.id).delete();
           await db.scenes.where('bookId').equals(b.id).delete();
+          await db.settings.bulkDelete([
+            `cover:${b.id}`,
+            `palette:${b.id}`,
+            `played:${b.id}`,
+          ]);
+          await repository.setSetting(
+            'completedBooks',
+            completed.filter((id) => id !== b.id),
+          );
         },
       );
       localStorage.removeItem(`soundreader:position:${b.id}`);
@@ -227,6 +236,7 @@ export function Library({
               : 'Добавьте книгу, устройтесь поудобнее. Всё для чтения уже здесь.'}
           </p>
           <span className="hint">EPUB · FB2 · TXT</span>
+          <p className="hint">Книги хранятся на этом устройстве</p>
         </div>
       )}
       <label className="fab file-button">
@@ -243,9 +253,6 @@ export function Library({
           }}
         />
       </label>
-      <footer className="library-footer">
-        Книги хранятся на этом устройстве
-      </footer>
       {selected && (
         <Sheet title="О книге" close={() => setSelected(undefined)}>
           <div className="book-details">

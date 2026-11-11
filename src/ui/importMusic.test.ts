@@ -32,6 +32,18 @@ const files = () =>
     ['one.wav', new Blob(['fixture'])],
   ]);
 describe('mobile library validation', () => {
+  it('requires ZIP when different paths have the same mobile basename', async () => {
+    const entries = files();
+    entries.set(
+      'library.json',
+      new Blob([
+        JSON.stringify([track, { ...track, id: 'two', path: 'other/one.wav' }]),
+      ]),
+    );
+    await expect(validateMusicFiles(entries)).rejects.toThrow(
+      'сохранением структуры',
+    );
+  });
   it('maps a mobile basename to the manifest path', async () => {
     expect((await validateMusicFiles(files())).has('bgm/one.wav')).toBe(true);
   });

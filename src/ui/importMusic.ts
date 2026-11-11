@@ -84,11 +84,22 @@ export async function validateMusicFiles(entries: Map<string, Blob>) {
     ['library.json', entries.get(manifests[0])!],
     ['ambient.json', ambient],
   ]);
+  const pathsByName = new Map<string, Set<string>>();
+  for (const track of [...tracks, ...ambience]) {
+    const name = track.path.split('/').at(-1)!;
+    const paths = pathsByName.get(name) ?? new Set<string>();
+    paths.add(track.path);
+    pathsByName.set(name, paths);
+  }
   for (const track of [...tracks, ...ambience]) {
     let file = entries.get(`${prefix}${track.path}`);
     // Mobile multi-select provides basenames only; accept an unambiguous match.
     if (!file) {
       const name = track.path.split('/').at(-1)!;
+      if ((pathsByName.get(name)?.size ?? 0) > 1)
+        throw new Error(
+          `Имя ${name} встречается в разных папках. Импортируйте ZIP с сохранением структуры.`,
+        );
       const matches = [...entries].filter(([p]) => p === name);
       if (matches.length === 1) file = matches[0][1];
     }

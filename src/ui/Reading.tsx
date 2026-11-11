@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useMemo,
+  useDeferredValue,
+} from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -54,6 +61,23 @@ export function Reading({
     'toc' | 'style' | 'search' | 'more' | 'scene' | undefined
   >();
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase('ru'));
+  const results = useMemo(() => {
+    if (deferredQuery.length < 2) return [];
+    const found: { chapter: Chapter; excerpt?: string }[] = [];
+    for (const chapter of chapters) {
+      const excerpt = chapter.paragraphs.find((p) =>
+        p.toLocaleLowerCase('ru').includes(deferredQuery),
+      );
+      if (
+        excerpt ||
+        chapter.title.toLocaleLowerCase('ru').includes(deferredQuery)
+      )
+        found.push({ chapter, excerpt });
+      if (found.length === 60) break;
+    }
+    return found;
+  }, [chapters, deferredQuery]);
   const initialPrefs = useRef(prefs);
   const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
   const wakeStatus = useWakeLock(prefs.wake);
@@ -369,32 +393,19 @@ export function Reading({
           <p className="hint">
             Переход к главе с совпадением. Показаны первые 60 глав.
           </p>
-          {query.trim().length >= 2 &&
-            chapters
-              .filter((c) =>
-                `${c.title} ${c.paragraphs.join(' ')}`
-                  .toLocaleLowerCase('ru')
-                  .includes(query.trim().toLocaleLowerCase('ru')),
-              )
-              .slice(0, 60)
-              .map((c) => (
-                <button
-                  className="search-result"
-                  key={c.id}
-                  onClick={() => jump(c.index)}
-                >
-                  {c.title}
-                  <small>
-                    {c.paragraphs
-                      .find((p) =>
-                        p
-                          .toLocaleLowerCase('ru')
-                          .includes(query.toLocaleLowerCase('ru')),
-                      )
-                      ?.slice(0, 180)}
-                  </small>
-                </button>
-              ))}
+          {deferredQuery.length >= 2 && !results.length && (
+            <p role="status">Совпадений нет. Попробуйте другое слово.</p>
+          )}
+          {results.map(({ chapter, excerpt }) => (
+            <button
+              className="search-result"
+              key={chapter.id}
+              onClick={() => jump(chapter.index)}
+            >
+              {chapter.title}
+              <small>{excerpt?.slice(0, 180)}</small>
+            </button>
+          ))}
         </Sheet>
       )}
       <Sheet

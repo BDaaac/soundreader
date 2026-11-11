@@ -18,7 +18,11 @@ export function MusicImport() {
       setDone(true);
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : 'Не удалось импортировать музыку.',
+        e instanceof DOMException
+          ? 'Не удалось записать музыку. Проверьте свободное место и доступ к хранилищу браузера.'
+          : e instanceof Error
+            ? e.message
+            : 'Не удалось импортировать музыку.',
       );
     } finally {
       setBusy(false);

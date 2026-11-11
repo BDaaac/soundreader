@@ -1,3 +1,4 @@
+import { openPanel } from './mobile-helpers';
 import { test, expect } from '@playwright/test';
 import { fixtureEpub } from './fixture';
 test('production PWA reads an imported EPUB after an offline reload', async ({
@@ -32,6 +33,7 @@ test('production PWA reads an imported EPUB after an offline reload', async ({
     page.getByRole('button', { name: 'Следующая страница' }),
   ).toBeEnabled();
   await expect(page.getByTestId('position')).toHaveText(saved!);
+  await openPanel(page, 'Оглавление');
   await page
     .getByRole('navigation')
     .getByRole('button', { name: 'Глава 2', exact: true })

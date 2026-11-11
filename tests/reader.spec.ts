@@ -1,3 +1,4 @@
+import { openPanel } from './mobile-helpers';
 import { expect, test } from '@playwright/test';
 import { fixtureEpub } from './fixture';
 import { neutralAnalysis } from '../src/analysis/schema';
@@ -17,9 +18,7 @@ test('EPUB import, pagination, chapter navigation and reload restore position', 
   await expect(
     page.getByRole('button', { name: 'Следующая страница' }),
   ).toBeEnabled();
-  await expect(
-    page.getByRole('navigation', { name: 'Оглавление' }).getByRole('button'),
-  ).toHaveCount(2);
+
   const before = await page.getByTestId('position').textContent();
   await page.getByTestId('reader').focus();
   await page.keyboard.press('ArrowRight');
@@ -32,7 +31,11 @@ test('EPUB import, pagination, chapter navigation and reload restore position', 
   expect(
     await body.evaluate((element) => element.ownerDocument.compatMode),
   ).toBe('CSS1Compat');
-  await expect(page.locator('.toc button[tabindex="0"]')).toHaveCount(1);
+  await openPanel(page, 'Оглавление');
+  await expect(
+    page.getByRole('navigation', { name: 'Оглавление' }).getByRole('button'),
+  ).toHaveCount(2);
+  await expect(page.locator('.toc button[aria-current]')).toHaveCount(1);
   await page
     .getByRole('navigation', { name: 'Оглавление' })
     .getByRole('button', { name: 'Глава 2', exact: true })
@@ -105,12 +108,14 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
     mimeType: 'application/epub+zip',
     buffer: fixtureEpub(),
   });
+  await openPanel(page, 'Сцена / Музыка');
   await expect(page.getByTestId('scene-mood')).toHaveText('Тайна', {
     timeout: 15000,
   });
   expect(requests).toBeGreaterThan(0);
   await expect(page.getByRole('img', { name: 'Тайна: 65%' })).toBeVisible();
   await page.reload();
+  await openPanel(page, 'Сцена / Музыка');
   await expect(page.getByTestId('scene-mood')).toHaveText('Тайна');
 });
 
@@ -164,6 +169,7 @@ test('R3: failed section remains visible after reload and the UI retry resets it
     database.close();
   });
   await page.reload();
+  await openPanel(page, 'Сцена / Музыка');
   await expect(page.getByRole('alert')).toContainText('после 3 попыток');
   await page.getByRole('button', { name: 'Проанализировать заново' }).click();
   await expect.poll(readStatus).toBe('pending');
