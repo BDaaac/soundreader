@@ -51,6 +51,10 @@ export function ScenePanel({
       chapter ? db.analyses.get(cacheKey(chapter.hash, model)) : undefined,
     [chapter?.hash, model],
   );
+  const job = useLiveQuery(
+    () => (chapter ? db.queue.get(cacheKey(chapter.hash, model)) : undefined),
+    [chapter?.hash, model],
+  );
   const pending = useLiveQuery(
     () =>
       db.queue
@@ -96,6 +100,12 @@ export function ScenePanel({
               : 'Ожидает анализа'}
         </span>
       </div>
+      {job?.status === 'blocked' && (
+        <p role="alert">
+          {job.failure ??
+            'Анализ раздела остановлен. Нажмите «Проанализировать заново».'}
+        </p>
+      )}
       <button onClick={() => void queue.reanalyze(chapter, model)}>
         Проанализировать заново
       </button>

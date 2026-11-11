@@ -397,3 +397,125 @@ test('N6: content 400 splits once, blocks only the rejected single section, and 
     'pending',
   );
 });
+
+test('R2: retrySingle head cannot absorb fresh unmarked neighbours', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(3);
+  const batch = vi
+    .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+    .mockResolvedValue([undefined]);
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters.slice(0, 1), 0, settings.model);
+  await make().step(settings);
+  await make().enqueue(chapters, 0, settings.model);
+  advance(61000);
+  await make().step(settings);
+  expect(
+    batch.mock.calls.map(([inputs]) => inputs.map((i) => i.chapter.index)),
+  ).toEqual([[0], [0]]);
+  expect(
+    (await db.queue.get(cacheKey('h0', settings.model)))?.validationFailures,
+  ).toBe(2);
+  expect(
+    (await db.queue.get(cacheKey('h1', settings.model)))?.retrySingle,
+  ).toBeUndefined();
+});
+test('R3: persistent timeout backs off only its section, allows neighbours, then stops after three singleton failures', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(3);
+  const batch = vi
+    .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+    .mockImplementation(async (inputs) => {
+      if (inputs.some((i) => i.chapter.index === 0))
+        throw Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+      return inputs.map((i) => neutralAnalysis(i.chapter));
+    });
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  await make().step(settings);
+  advance(31000);
+  await make().step(settings);
+  advance(13000);
+  await make().step(settings);
+  advance(13000);
+  await make().step(settings);
+  expect(
+    batch.mock.calls.map(([inputs]) => inputs.map((i) => i.chapter.index)),
+  ).toEqual([[0, 1, 2], [0], [1], [2]]);
+  expect(await db.analyses.count()).toBe(2);
+  advance(120000);
+  await make().step(settings);
+  advance(240000);
+  await make().step(settings);
+  const blocked = await db.queue.get(cacheKey('h0', settings.model));
+  expect(blocked?.status).toBe('blocked');
+  expect(blocked?.transportFailures).toBe(3);
+  expect(blocked?.failure).toContain('3');
+  advance(86400000);
+  await make().enqueue(chapters, 0, settings.model);
+  await make().step(settings);
+  expect(batch).toHaveBeenCalledTimes(6);
+  await make().reanalyze(chapters[0], settings.model);
+  await make().step(settings);
+  expect(batch).toHaveBeenCalledTimes(7);
+  expect(
+    (await db.queue.get(cacheKey('h0', settings.model)))?.transportFailures,
+  ).toBe(1);
+});
+test('R4: two consecutive identical non-key 400s pause across reload and recover after configuration change', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(4);
+  const batch = vi
+    .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+    .mockRejectedValue({ status: 400, message: 'Response schema unsupported' });
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  await make().step(settings);
+  advance(13000);
+  await make().step(settings);
+  expect(
+    await db.settings.get(`analysisPause:${settings.model}`),
+  ).toBeDefined();
+  expect(String((await db.settings.get('analysisStatus'))?.value)).toContain(
+    'два одинаковых',
+  );
+  for (let i = 0; i < 4; i++) {
+    advance(86400000);
+    await make().step(settings);
+  }
+  expect(batch).toHaveBeenCalledTimes(2);
+  batch.mockImplementation(async (inputs) =>
+    inputs.map((i) => neutralAnalysis(i.chapter)),
+  );
+  await make().step({ ...settings, batchTokens: 50000 });
+  expect(batch).toHaveBeenCalledTimes(3);
+  expect(
+    await db.settings.get(`analysisRejections:${settings.model}`),
+  ).toBeUndefined();
+});
+test('R4: different errors and an intervening success reset the consecutive-error detector', async () => {
+  const { db, make, settings, analyzer, advance } = setup(vi.fn());
+  const chapters = makeChapters(5);
+  const batch = vi
+    .fn<NonNullable<ChapterAnalyzer['analyzeBatch']>>()
+    .mockRejectedValueOnce({ status: 400, message: 'A' })
+    .mockRejectedValueOnce({ status: 400, message: 'B' })
+    .mockImplementationOnce(async (inputs) =>
+      inputs.map((i) => neutralAnalysis(i.chapter)),
+    )
+    .mockRejectedValueOnce({ status: 400, message: 'B' });
+  analyzer.analyzeBatch = batch;
+  await db.chapters.bulkPut(chapters);
+  await make().enqueue(chapters, 0, settings.model);
+  for (let i = 0; i < 4; i++) {
+    await make().step(settings);
+    advance(13000);
+  }
+  expect(batch).toHaveBeenCalledTimes(4);
+  expect(
+    await db.settings.get(`analysisPause:${settings.model}`),
+  ).toBeUndefined();
+});

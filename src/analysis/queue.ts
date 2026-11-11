@@ -133,6 +133,8 @@ export class AnalysisQueue {
           model,
           status: old?.status ?? 'pending',
           retrySingle: old?.retrySingle,
+          transportFailures: old?.transportFailures,
+          failure: old?.failure,
         });
       }
       const changed = [...jobs.values()].filter(
@@ -163,6 +165,7 @@ export class AnalysisQueue {
     const config = await hash(
       JSON.stringify([settings.apiKey, settings.model, settings.batchTokens]),
     );
+    const rejectionKey = `analysisRejections:${settings.model}`;
     const pauseKey = `analysisPause:${settings.model}`;
     if ((await this.database.settings.get(pauseKey))?.value === config) return;
     const cooldownKey = `cooldown:${settings.model}`;
@@ -263,6 +266,7 @@ export class AnalysisQueue {
         ? await analyzer.analyzeBatch(inputs, signal)
         : [await analyzer.analyze(inputs[0], signal)];
       if (signal?.aborted) return;
+      await this.database.settings.delete(rejectionKey);
       for (const [i, item] of batch.entries()) {
         const result = results[i];
         if (result)
@@ -281,6 +285,7 @@ export class AnalysisQueue {
         typeof e === 'object' && e !== null && 'status' in e
           ? Number(e.status)
           : 0;
+      if (status !== 400) await this.database.settings.delete(rejectionKey);
       if (
         [401, 403, 404].includes(status) ||
         (status === 400 &&
@@ -299,11 +304,56 @@ export class AnalysisQueue {
         return;
       }
       if (status === 400) {
+        const detail = e as { message?: string; error?: { message?: string } };
+        const fingerprint = await hash(
+          detail.message ?? detail.error?.message ?? 'HTTP 400',
+        );
+        const previous = (await this.database.settings.get(rejectionKey))
+          ?.value as
+          | {
+              config: string;
+              fingerprint: string;
+              count: number;
+              keys: string[];
+            }
+          | undefined;
+        const repeated =
+          previous?.config === config && previous.fingerprint === fingerprint;
+        const keys = [
+          ...new Set([
+            ...(repeated ? previous.keys : []),
+            ...batch.map((item) => item.job.key),
+          ]),
+        ];
+        const count = repeated ? previous.count + 1 : 1;
+        await this.database.settings.put({
+          key: rejectionKey,
+          value: { config, fingerprint, count, keys },
+        });
+        if (count >= 2) {
+          await this.database.settings.put({ key: pauseKey, value: config });
+          for (const key of keys)
+            await this.database.queue.update(key, {
+              status: 'pending',
+              due: 0,
+              retrySingle: true,
+            });
+          await this.database.settings.put({
+            key: 'analysisStatus',
+            value:
+              'Анализ остановлен: два одинаковых отказа HTTP 400 подряд. Возможна несовместимость схемы или модели; проверьте модель и уменьшите бюджет пакета в настройках. Автоповтор отключён до изменения настроек.',
+          });
+          return;
+        }
         for (const item of batch)
           await this.database.queue.update(item.job.key, {
             retrySingle: true,
             due: 0,
             status: batch.length > 1 ? 'pending' : 'blocked',
+            failure:
+              batch.length > 1
+                ? undefined
+                : 'Раздел отклонён (HTTP 400). Повторите анализ после проверки настроек.',
           });
         await this.database.settings.put({
           key: 'analysisStatus',
@@ -323,10 +373,29 @@ export class AnalysisQueue {
         for (const item of batch)
           await this.database.queue.update(item.job.key, {
             attempts: item.job.attempts + 1,
+            transportFailures:
+              (item.job.transportFailures ?? 0) +
+              (batch.length === 1 && status !== 429 ? 1 : 0),
+            status:
+              batch.length === 1 &&
+              status !== 429 &&
+              (item.job.transportFailures ?? 0) >= 2
+                ? 'blocked'
+                : 'pending',
+            failure:
+              batch.length === 1 &&
+              status !== 429 &&
+              (item.job.transportFailures ?? 0) >= 2
+                ? 'Анализ раздела не удался после 3 попыток. Нажмите «Проанализировать заново».'
+                : undefined,
             retrySingle: batch.length > 1 || item.job.retrySingle,
             due: retryAt,
           });
-        await this.database.settings.put({ key: cooldownKey, value: retryAt });
+        if (status === 429)
+          await this.database.settings.put({
+            key: cooldownKey,
+            value: retryAt,
+          });
       }
       await this.database.settings.put({
         key: 'analysisStatus',

@@ -113,3 +113,59 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
   await page.reload();
   await expect(page.getByTestId('scene-mood')).toHaveText('Тайна');
 });
+
+test('R3: failed section remains visible after reload and the UI retry resets it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'retry.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Глава 1\nПервый абзац.\nВторой абзац.'),
+  });
+  await expect(page.getByTestId('position')).toContainText('Раздел 1');
+  const readStatus = () =>
+    page.evaluate(async () => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const r = indexedDB.open('soundreader');
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+      });
+      try {
+        return await new Promise<string>((resolve, reject) => {
+          const r = database.transaction('queue').objectStore('queue').getAll();
+          r.onsuccess = () => resolve(r.result[0]?.status ?? '');
+          r.onerror = () => reject(r.error);
+        });
+      } finally {
+        database.close();
+      }
+    });
+  await expect.poll(readStatus).toBe('pending');
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const r = indexedDB.open('soundreader');
+      r.onsuccess = () => resolve(r.result);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction('queue', 'readwrite');
+      const store = tx.objectStore('queue');
+      const r = store.getAll();
+      r.onsuccess = () =>
+        store.put({
+          ...r.result[0],
+          status: 'blocked',
+          transportFailures: 3,
+          failure: 'Анализ раздела не удался после 3 попыток.',
+        });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    database.close();
+  });
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('после 3 попыток');
+  await page.getByRole('button', { name: 'Проанализировать заново' }).click();
+  await expect.poll(readStatus).toBe('pending');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
