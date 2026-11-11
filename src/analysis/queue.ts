@@ -1,5 +1,5 @@
 import { db, repository, type Database } from '../storage/repository';
-import { rollingContext } from './prompt';
+import { rollingContext, groundedReference } from './prompt';
 import { hash } from '../core/text';
 import type { Chapter } from '../core/model';
 import {
@@ -273,8 +273,15 @@ export class AnalysisQueue {
       );
       const context = rollingContext(
         prior
-          .filter((r) => r?.source === 'gemini')
-          .map((r) => r!.data as Analysis),
+          .map((r, i) =>
+            r?.source === 'gemini'
+              ? groundedReference(
+                  r.data as Analysis,
+                  priorChapters[i].paragraphs,
+                )
+              : undefined,
+          )
+          .filter((a): a is Analysis => Boolean(a)),
       );
       const inputs = batch.map(({ chapter }) => ({
         chapter,

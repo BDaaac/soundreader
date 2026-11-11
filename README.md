@@ -44,7 +44,7 @@ PWA устанавливается из меню браузера после `np
 ## Анализ EPUB без браузера
 
 ```sh
-npm run analyze:book -- --book "C:/path/book.epub" --from 1 --to 200 --out "C:/path/output/passivki" --budget 150 --packet-size 4
+npm run analyze:book -- --book "C:/path/book.epub" --from 1 --to 200 --out "C:/path/output/passivki" --budget 150 --packet-size 3
 ```
 
 Ключ берётся из игнорируемого `.env.local` (`VITE_GEMINI_API_KEY`). Повтор той же команды продолжает сохранённый запуск; лимит запросов не сбрасывается. Модель по умолчанию и для пакетного анализа — `gemini-3.5-flash-lite`. Настроенные 500 запросов/день — оценка пользователя, не подтверждённая квота ключа; доступны флаги `--rpm`, `--rpd`, `--tpm`. Для повторного анализа отдельных разделов добавьте `--sections 13,55 --reanalyze`: остальные результаты сохранятся.

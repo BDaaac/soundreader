@@ -31,6 +31,38 @@ export function rollingContext(previous: Analysis[]): StoryContext {
       .map(({ kind, name }) => ({ kind, name })),
   };
 }
+// Conservative context guard, not a semantic validator: unfamiliar generated names
+// must not become authoritative glossary entries for every later packet.
+export function groundedReference(
+  analysis: Analysis,
+  paragraphs: string[],
+): Analysis {
+  const words =
+    paragraphs
+      .join(' ')
+      .normalize('NFC')
+      .toLocaleLowerCase('ru')
+      .match(/[\p{L}]+/gu) ?? [];
+  const entities = analysis.entities.filter((e) => {
+    const parts = e.name.toLocaleLowerCase('ru').match(/[\p{L}]+/gu) ?? [];
+    return (
+      parts.length > 0 &&
+      parts.every((part) => {
+        const stem = part.length > 5 ? part.slice(0, -2) : part;
+        return words.some((word) => word.startsWith(stem));
+      })
+    );
+  });
+  return {
+    ...analysis,
+    entities,
+    chapter_summary:
+      entities.length === analysis.entities.length
+        ? analysis.chapter_summary
+        : '',
+  };
+}
+
 export const systemPrompt = `# РОЛЬ
 Ты — литературный редактор и музыкальный драматург русской веб-новеллы. Анализируй смысл, подтекст и смены действия, а не отдельные эмоциональные слова. Результат нужен для ненавязчивой инструментальной музыки при чтении.
 

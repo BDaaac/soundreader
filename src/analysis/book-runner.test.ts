@@ -15,7 +15,7 @@ vi.mock('./analyzer', async (original) => {
     },
   };
 });
-import { choosePacket, runBook } from './book-runner';
+import { choosePacket, runBook, normalizeSectionIds } from './book-runner';
 const dirs: string[] = [];
 afterEach(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true });
@@ -32,7 +32,7 @@ const chapters = Array.from(
       hash: 'h' + index,
       title: '',
       href: '',
-      paragraphs: ['hello world'],
+      paragraphs: ['hello world Линь'],
       wordCount: 2,
     }) satisfies Chapter,
 );
@@ -93,6 +93,9 @@ test('hard budget persists across restart, cache resumes with rolling context, p
     await readFile(join(dir, 'analysis-001-008.json'), 'utf8'),
   );
   expect(output.sections).toHaveLength(8);
+  expect(output.sections[7].analysis.scenes[0].scene_id).toBe(
+    'section_8_scene_0',
+  );
   expect(JSON.stringify(output)).not.toContain('hello world');
   await runBook({ ...options, budget: '3', sections: '2', reanalyze: true });
   expect(mock.calls).toHaveBeenCalledTimes(3);
@@ -113,7 +116,7 @@ test('provider outage reserves one request, preserves sections and persists mode
   const dir = await mkdtemp(join(tmpdir(), 'soundreader-outage-'));
   dirs.push(dir);
   mock.parse.mockResolvedValue({ hash: 'book', chapters });
-  mock.calls.mockRejectedValue({ status: 503, message: 'Overloaded' });
+  mock.calls.mockRejectedValue({ status: 503, message: 'Upstream timed out' });
   await expect(
     runBook({
       book: 'package.json',
@@ -137,4 +140,16 @@ test('provider outage reserves one request, preserves sections and persists mode
     ),
   ).toBe(true);
   expect(state.completed).toEqual({});
+});
+
+test('export scene IDs identify the actual section independently of packet-local IDs', () => {
+  const a = neutralAnalysis(chapters[0]);
+  a.scenes[0].scene_id = 'section_3_scene_0';
+  a.scenes.push({ ...a.scenes[0], scene_id: 'section_3_scene_1' });
+  const result = normalizeSectionIds(a, 12);
+  expect(result.scenes.map((s) => s.scene_id)).toEqual([
+    'section_12_scene_0',
+    'section_12_scene_1',
+  ]);
+  expect(a.scenes[0].scene_id).toBe('section_3_scene_0');
 });

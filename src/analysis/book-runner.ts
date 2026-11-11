@@ -16,11 +16,21 @@ import {
   InvalidAnalysis,
 } from './analyzer';
 import { validateAnalysis, type Analysis } from './schema';
-import { rollingContext } from './prompt';
+import { rollingContext, groundedReference } from './prompt';
 import { buildDemand } from '../music/demand';
 import { nextAllowed, backoff, retryAfter, type Usage } from './queue';
 import type { Chapter } from '../core/model';
 import type { AnalysisArchive } from './archive';
+export const normalizeSectionIds = (
+  analysis: Analysis,
+  section: number,
+): Analysis => ({
+  ...analysis,
+  scenes: analysis.scenes.map((scene, index) => ({
+    ...scene,
+    scene_id: `section_${section}_scene_${index}`,
+  })),
+});
 
 export class RunError extends Error {
   name = 'RunError';
@@ -251,7 +261,10 @@ async function execute(options: Record<string, unknown>, out: string) {
       .map((c) => ({
         section: c.index + 1,
         chapterHash: c.hash,
-        analysis: validateAnalysis(state.completed[c.index], c),
+        analysis: normalizeSectionIds(
+          validateAnalysis(state.completed[c.index], c),
+          c.index + 1,
+        ),
       }));
     if (!sections.length) return;
     const archive: AnalysisArchive = {
@@ -391,7 +404,9 @@ async function execute(options: Record<string, unknown>, out: string) {
     const previous = Object.entries(state.completed)
       .filter(([index]) => Number(index) < packet[0].index)
       .sort((a, b) => Number(a[0]) - Number(b[0]))
-      .map(([, a]) => a);
+      .map(([index, a]) =>
+        groundedReference(a, parsed.chapters[Number(index)].paragraphs),
+      );
     const context = rollingContext(previous);
     console.log(
       JSON.stringify({
@@ -480,9 +495,10 @@ async function execute(options: Record<string, unknown>, out: string) {
         state.rejection = undefined;
         const sectionError =
           e instanceof InvalidAnalysis ||
-          /timeout|timed out/i.test(
-            String((e as Error).name) + ' ' + event.error,
-          );
+          (status < 500 &&
+            /timeout|timed out/i.test(
+              String((e as Error).name) + ' ' + event.error,
+            ));
         if (sectionError) {
           for (const c of packet) {
             const job = state.jobs[c.index];
