@@ -6,6 +6,7 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'public/vendor/**',
+      'tools/music-library/**',
       '.agents/**',
       'node_modules/**',
       'test-results/**',

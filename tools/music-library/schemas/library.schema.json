@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "MusicTrack": {
+      "additionalProperties": false,
+      "properties": {
+        "cue": {
+          "enum": [
+            "slice_of_life",
+            "comedy",
+            "mystery",
+            "tension",
+            "battle",
+            "epic",
+            "sorrow",
+            "romance",
+            "awe",
+            "dread",
+            "triumph",
+            "aftermath",
+            "travel"
+          ],
+          "title": "Cue",
+          "type": "string"
+        },
+        "intensity": {
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "title": "Intensity",
+          "type": "integer"
+        },
+        "setting": {
+          "enum": [
+            "eastern_fantasy",
+            "western_fantasy",
+            "modern",
+            "scifi",
+            "neutral"
+          ],
+          "title": "Setting",
+          "type": "string"
+        },
+        "vocals": {
+          "title": "Vocals",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[ta][a-z0-9]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^bgm/t[a-z0-9]+\\.opus$",
+          "title": "Path",
+          "type": "string"
+        },
+        "loudness_lufs": {
+          "title": "Loudness Lufs",
+          "type": "number"
+        },
+        "duration": {
+          "exclusiveMinimum": 0,
+          "title": "Duration",
+          "type": "number"
+        },
+        "loop": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Loop"
+        },
+        "loop_confidence": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Loop Confidence",
+          "type": "number"
+        },
+        "reviewed": {
+          "title": "Reviewed",
+          "type": "boolean"
+        },
+        "rating": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "title": "Rating",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "album": {
+          "title": "Album",
+          "type": "string"
+        },
+        "artist": {
+          "title": "Artist",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "license": {
+          "title": "License",
+          "type": "string"
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attribution"
+        },
+        "bpm": {
+          "minimum": 0,
+          "title": "Bpm",
+          "type": "number"
+        },
+        "mode": {
+          "enum": [
+            "major",
+            "minor"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "intro_skip": {
+          "minimum": 0,
+          "title": "Intro Skip",
+          "type": "number"
+        },
+        "tag_confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Tag Confidence",
+          "type": "number"
+        },
+        "tag_sources": {
+          "items": {
+            "enum": [
+              "llm",
+              "clap",
+              "features"
+            ],
+            "type": "string"
+          },
+          "title": "Tag Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cue",
+        "intensity",
+        "setting",
+        "vocals",
+        "id",
+        "path",
+        "loudness_lufs",
+        "duration",
+        "loop",
+        "reviewed",
+        "rating",
+        "title",
+        "album",
+        "artist",
+        "source",
+        "license",
+        "attribution",
+        "bpm",
+        "mode",
+        "intro_skip",
+        "tag_confidence",
+        "tag_sources"
+      ],
+      "title": "MusicTrack",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/MusicTrack"
+  },
+  "title": "MusicLibrary",
+  "type": "array"
+}

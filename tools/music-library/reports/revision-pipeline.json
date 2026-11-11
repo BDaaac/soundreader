@@ -1,0 +1,627 @@
+{
+  "simulated_approvals": 48,
+  "workers": 2,
+  "process": {
+    "processed": 48,
+    "cached": 0,
+    "errors": [],
+    "seconds": 458.8960639999714
+  },
+  "export": {
+    "bgm": 48,
+    "ambient": 0,
+    "root": "output\\revision-run\\library"
+  },
+  "export_seconds": 0.5133463999954984,
+  "records": [
+    {
+      "id": "t06b7407ef6c54cc15292",
+      "loudness_lufs": -21.01,
+      "true_peak_dbtp": -8.36,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t1617f35bc0352f61740a",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -6.42,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t1a968472843be55ea2aa",
+      "loudness_lufs": -20.99,
+      "true_peak_dbtp": -8.43,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.15000000000000002,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t1c70f627970a3263c4d3",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -8.86,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.13,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t1cf2e0f57f820d82e906",
+      "loudness_lufs": -20.99,
+      "true_peak_dbtp": -7.22,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        36.687528344671215,
+        110.5269841269842
+      ],
+      "loop_confidence": 0.975270050429593,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t2272606eca85243b723e",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -9.1,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t2966d317e2ac3d806475",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -9.18,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.09000000000000001,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t2ae7e32d371f839c507f",
+      "loudness_lufs": -25.4,
+      "true_peak_dbtp": -2.93,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "t2b37ffd5855dfc91e7ce",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.77,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": [
+        3.715192743764173,
+        50.1551020408164
+      ],
+      "loop_confidence": 0.9493757019671989,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t2c3140481edd0c6ab5ff",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -4.99,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.16999999999999998,
+      "loop": [
+        3.5294331065759628,
+        168.53043083900266
+      ],
+      "loop_confidence": 0.951757741442691,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t50096ca7f6d9ef38782a",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -9.63,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": [
+        15.789569160997738,
+        46.43990929705221
+      ],
+      "loop_confidence": 0.9863068308445797,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t554fad292205eefacf78",
+      "loudness_lufs": -20.99,
+      "true_peak_dbtp": -9.29,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": [
+        6.6409070294784565,
+        37.29124716553287
+      ],
+      "loop_confidence": 0.9727605810935884,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t63e2c8e0eb85deda61cf",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.33,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        16.091428571428565,
+        38.034285714285716
+      ],
+      "loop_confidence": 0.962310129403761,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t699f7a3cd227dfe5c1e8",
+      "loudness_lufs": -20.99,
+      "true_peak_dbtp": -4.68,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t6b2b10fcf62c01111aa5",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -8.21,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t6d4dedb0d73d565f3962",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -8.41,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t6fddd1310f89ae02aea5",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -6.3,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t720b95890ff84ff6c435",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -8.89,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t758885b7f934885ce9b8",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -4.46,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        31.950657596371883,
+        101.84272108843538
+      ],
+      "loop_confidence": 0.9760958510244393,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "t769875b6e872a9b0c3fe",
+      "loudness_lufs": -21.01,
+      "true_peak_dbtp": -8.87,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t7d117a43cad22ff05b32",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -3.93,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.27,
+      "loop": [
+        24.915011337868485,
+        78.11192743764178
+      ],
+      "loop_confidence": 0.9485778568792824,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t819fcf1af0e11fac6fd4",
+      "loudness_lufs": -20.99,
+      "true_peak_dbtp": -7.84,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t823db80a4b6b4b38fc44",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -6.51,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.13,
+      "loop": [
+        11.470657596371876,
+        37.059047619047604
+      ],
+      "loop_confidence": 0.955628342699093,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t8388c1f7f619fb5d6fb4",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -5.42,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.13,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t86404315e2aa4abc45a9",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -10.49,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "t9844d103a492b51e02cb",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -5.2,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "t9b6d8ad7b1db2e71a5ac",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.54,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "ta00af27dc5d6daa2d6f0",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -4.7,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.8099999999999999,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "ta15986eafae8c6b495c7",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.42,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.8899999999999999,
+      "loop": [
+        23.405714285714293,
+        171.78122448979613
+      ],
+      "loop_confidence": 0.9668770858994975,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "ta5371c4af4425593d6c8",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -6.09,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.16999999999999998,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "ta6b74555ce7b92973a04",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -9.4,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tb59f76380e80f47f2e70",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.25,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        6.942766439909295,
+        38.452244897959176
+      ],
+      "loop_confidence": 0.9443339531164909,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tc5ecf32417d3069f5f1e",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.06,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.11,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tced1148df201a6c69062",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -10.75,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        30.789659863945587,
+        134.21133786848117
+      ],
+      "loop_confidence": 0.975625012830875,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "td0bbd367ab8c6d744e18",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.5,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.8899999999999999,
+      "loop": [
+        24.14875283446713,
+        74.76825396825404
+      ],
+      "loop_confidence": 0.9417523528414584,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "td3d0614535a61d748e2f",
+      "loudness_lufs": -22.94,
+      "true_peak_dbtp": -6.3,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.7699999999999999,
+      "loop": [
+        25.263310657596378,
+        216.7118367346925
+      ],
+      "loop_confidence": 0.9786945238884854,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "td9ed18f6c79c2bdc2d3c",
+      "loudness_lufs": -24.42,
+      "true_peak_dbtp": -2.87,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.41000000000000003,
+      "loop": [
+        6.501587301587303,
+        98.45260770975062
+      ],
+      "loop_confidence": 0.9541689748633004,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "tdb1710333d68a215277f",
+      "loudness_lufs": -20.99,
+      "true_peak_dbtp": -3.09,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        5.572789115646259,
+        87.07482993197279
+      ],
+      "loop_confidence": 0.9893472439619089,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tddfa5637036e97a313a2",
+      "loudness_lufs": -21.01,
+      "true_peak_dbtp": -8.64,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        26.19210884353741,
+        160.49632653061212
+      ],
+      "loop_confidence": 0.9778701030522399,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tdfc26bda812a03f21f51",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -10.2,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.09000000000000001,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "te1c825715a8e0e58eb7b",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -3.37,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        26.656507936507936,
+        258.7631746031761
+      ],
+      "loop_confidence": 0.9669145184900145,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "te3a4c4ba2118109c78bf",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.97,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.15000000000000002,
+      "loop": [
+        7.314285714285711,
+        127.75619047619057
+      ],
+      "loop_confidence": 0.9504549821564581,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "te5b9610f5a594241fc77",
+      "loudness_lufs": -21.02,
+      "true_peak_dbtp": -3.12,
+      "intro_skip": 0.0,
+      "source_trim_start": 1.43,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "te7365652410d1fbc8a14",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -6.56,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": [
+        8.173424036281176,
+        148.14331065759634
+      ],
+      "loop_confidence": 0.9741320892585463,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tf21966a6eacf913b6c90",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -6.98,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tf56746c90756db04675a",
+      "loudness_lufs": -20.99,
+      "true_peak_dbtp": -8.9,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.0,
+      "loop": null,
+      "loop_confidence": 0.0,
+      "normalization_type": "linear_peak_limited",
+      "pass2_normalization_type": "dynamic"
+    },
+    {
+      "id": "tfa652af7fa7b5a6f9062",
+      "loudness_lufs": -21.01,
+      "true_peak_dbtp": -5.22,
+      "intro_skip": 0.0,
+      "source_trim_start": 1.97,
+      "loop": [
+        31.672018140589557,
+        620.669387755102
+      ],
+      "loop_confidence": 0.9858475953201342,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    },
+    {
+      "id": "tfe19fd3846895309571d",
+      "loudness_lufs": -21.0,
+      "true_peak_dbtp": -7.38,
+      "intro_skip": 0.0,
+      "source_trim_start": 0.9099999999999999,
+      "loop": [
+        44.442993197278895,
+        180.83700680272105
+      ],
+      "loop_confidence": 0.9750698778058222,
+      "normalization_type": "linear",
+      "pass2_normalization_type": "linear"
+    }
+  ],
+  "technical_fixtures_only": true,
+  "cache_replay": {
+    "processed": 0,
+    "cached": 48,
+    "errors": [],
+    "seconds": 2.512495700037107
+  },
+  "verification": {
+    "manifest_tracks": 48,
+    "ambient_tracks": 0,
+    "intro_skip_all_zero": true,
+    "encoded_peak_ceiling_dbtp": -2,
+    "loops_exclude_fades": true,
+    "request_reservations_unchanged_after_cancellation": 76
+  }
+}

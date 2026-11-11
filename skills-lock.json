@@ -42,6 +42,30 @@
       "sourceType": "github",
       "skillPath": "skills/vitest/SKILL.md",
       "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d"
+    },
+    "pytest-coverage": {
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "skillPath": "skills/pytest-coverage/SKILL.md",
+      "computedHash": "5ebf8e7f62e91d2d6a41517055be778fc7bf962dd710a556a9b6c1216b511b07"
+    },
+    "python-code-review": {
+      "source": "existential-birds/beagle",
+      "sourceType": "github",
+      "skillPath": "plugins/beagle-python/skills/python-code-review/SKILL.md",
+      "computedHash": "b7b5502c57117852661ce82d918f19dce7161675a28e8654b68c3ca8432aa9cb"
+    },
+    "security-fastapi": {
+      "source": "IgorWarzocha/Opencode-Workflows",
+      "sourceType": "github",
+      "skillPath": "agents/security-reviewer/.opencode/skill/security-fastapi/SKILL.md",
+      "computedHash": "09fea9532cf74a7f2b6ed906b751993e751fac11ac8be046fb4dc4d22283e2bc"
+    },
+    "uv": {
+      "source": "astral-sh/agent-plugins",
+      "sourceType": "github",
+      "skillPath": "plugins/astral/skills/uv/SKILL.md",
+      "computedHash": "dc731173401706ae12ce2e71d1b4b088149af9f0c5b7023301e11f0a16474380"
     }
   }
 }

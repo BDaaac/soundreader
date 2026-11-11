@@ -1,0 +1,84 @@
+{
+  "simulated_approved": 3,
+  "simulated_rejected": 1,
+  "process": {
+    "processed": 3,
+    "cached": 0,
+    "errors": [],
+    "seconds": 18.138098400086164
+  },
+  "export": {
+    "bgm": 3,
+    "ambient": 0,
+    "root": "output\\test-library"
+  },
+  "export_seconds": 0.02555329992901534,
+  "tag_blind": {
+    "tracks": 48,
+    "errors": [],
+    "skipped": [
+      {
+        "layer": "llm",
+        "reason": "GEMINI_API_KEY absent"
+      }
+    ],
+    "layer_seconds": {
+      "features": 65.34458959975746,
+      "clap": 62.14674239966553
+    },
+    "seconds": 390.4420688999817
+  },
+  "tag_normal": {
+    "tracks": 48,
+    "errors": [],
+    "skipped": [
+      {
+        "layer": "llm",
+        "reason": "GEMINI_API_KEY absent"
+      }
+    ],
+    "layer_seconds": {
+      "features": 0.002749300329014659,
+      "clap": 0.005125799565576017
+    },
+    "seconds": 14.946619899943471
+  },
+  "processed_records": [
+    {
+      "id": "t06b7407ef6c54cc15292",
+      "loudness_lufs": -21.01,
+      "target_lufs": -21,
+      "duration": 55.3865,
+      "intro_skip": 0.11,
+      "loop": [
+        0.0,
+        55.38
+      ],
+      "loop_confidence": 0.0
+    },
+    {
+      "id": "t1617f35bc0352f61740a",
+      "loudness_lufs": -21.0,
+      "target_lufs": -21,
+      "duration": 55.4065,
+      "intro_skip": 0.11,
+      "loop": [
+        0.0,
+        55.4
+      ],
+      "loop_confidence": 0.0
+    },
+    {
+      "id": "t1a968472843be55ea2aa",
+      "loudness_lufs": -20.99,
+      "target_lufs": -21,
+      "duration": 55.6665,
+      "intro_skip": 0.15000000000000002,
+      "loop": [
+        19.21836734693877,
+        47.881857142857086
+      ],
+      "loop_confidence": 0.94317466637537
+    }
+  ]
+}

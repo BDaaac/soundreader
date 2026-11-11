@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Leitmotif": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "character",
+            "location"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "chapters": {
+          "minimum": 0,
+          "title": "Chapters",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "chapters"
+      ],
+      "title": "Leitmotif",
+      "type": "object"
+    },
+    "Palette": {
+      "additionalProperties": false,
+      "properties": {
+        "slots": {
+          "items": {
+            "$ref": "#/$defs/Slot"
+          },
+          "title": "Slots",
+          "type": "array"
+        }
+      },
+      "required": [
+        "slots"
+      ],
+      "title": "Palette",
+      "type": "object"
+    },
+    "Slot": {
+      "additionalProperties": false,
+      "properties": {
+        "cue": {
+          "enum": [
+            "slice_of_life",
+            "comedy",
+            "mystery",
+            "tension",
+            "battle",
+            "epic",
+            "sorrow",
+            "romance",
+            "awe",
+            "dread",
+            "triumph",
+            "aftermath",
+            "travel"
+          ],
+          "title": "Cue",
+          "type": "string"
+        },
+        "setting": {
+          "enum": [
+            "eastern_fantasy",
+            "western_fantasy",
+            "modern",
+            "scifi",
+            "neutral"
+          ],
+          "title": "Setting",
+          "type": "string"
+        },
+        "intensity": {
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "title": "Intensity",
+          "type": "integer"
+        },
+        "count": {
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cue",
+        "setting",
+        "intensity",
+        "count"
+      ],
+      "title": "Slot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "bookId": {
+      "title": "Bookid",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "scenes": {
+      "minimum": 0,
+      "title": "Scenes",
+      "type": "integer"
+    },
+    "chapters": {
+      "minimum": 0,
+      "title": "Chapters",
+      "type": "integer"
+    },
+    "cue": {
+      "additionalProperties": {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "propertyNames": {
+        "enum": [
+          "slice_of_life",
+          "comedy",
+          "mystery",
+          "tension",
+          "battle",
+          "epic",
+          "sorrow",
+          "romance",
+          "awe",
+          "dread",
+          "triumph",
+          "aftermath",
+          "travel"
+        ]
+      },
+      "title": "Cue",
+      "type": "object"
+    },
+    "intensity": {
+      "additionalProperties": {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "propertyNames": {
+        "enum": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "title": "Intensity",
+      "type": "object"
+    },
+    "setting": {
+      "additionalProperties": {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "propertyNames": {
+        "enum": [
+          "eastern_fantasy",
+          "western_fantasy",
+          "modern",
+          "scifi",
+          "neutral"
+        ]
+      },
+      "title": "Setting",
+      "type": "object"
+    },
+    "cue_by_setting": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "propertyNames": {
+          "enum": [
+            "slice_of_life",
+            "comedy",
+            "mystery",
+            "tension",
+            "battle",
+            "epic",
+            "sorrow",
+            "romance",
+            "awe",
+            "dread",
+            "triumph",
+            "aftermath",
+            "travel"
+          ]
+        },
+        "type": "object"
+      },
+      "propertyNames": {
+        "enum": [
+          "eastern_fantasy",
+          "western_fantasy",
+          "modern",
+          "scifi",
+          "neutral"
+        ]
+      },
+      "title": "Cue By Setting",
+      "type": "object"
+    },
+    "ambient": {
+      "additionalProperties": {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+      },
+      "propertyNames": {
+        "enum": [
+          "rain",
+          "storm",
+          "wind",
+          "forest",
+          "river",
+          "sea",
+          "cave",
+          "night_insects",
+          "campfire",
+          "tavern",
+          "crowd",
+          "city",
+          "market",
+          "temple",
+          "battlefield_distant",
+          "none"
+        ]
+      },
+      "title": "Ambient",
+      "type": "object"
+    },
+    "leitmotif_candidates": {
+      "items": {
+        "$ref": "#/$defs/Leitmotif"
+      },
+      "title": "Leitmotif Candidates",
+      "type": "array"
+    },
+    "suggested_palette": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Palette"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "bookId",
+    "title",
+    "scenes",
+    "chapters",
+    "cue",
+    "intensity",
+    "setting"
+  ],
+  "title": "Demand",
+  "type": "object"
+}

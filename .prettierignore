@@ -2,3 +2,6 @@ public/vendor/
 .agents/
 .local/
 docs/MUSIC_CONTRACT.md
+.claude/
+tools/music-library/
+output/

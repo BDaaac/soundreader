@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SoundReader · Отбор музыки</title>
+<style>
+:root {font:17px/1.5 'Segoe UI',sans-serif;color:#18283a;background:#edf2f7;--accent:#285b92}
+*{box-sizing:border-box}body{margin:0}header{padding:24px 5vw;background:#dbe6f0;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+header strong{font-size:23px}main{max-width:1000px;margin:40px auto;padding:0 24px}h1{overflow-wrap:anywhere;font:600 36px/1.2 Georgia,serif;margin:18px 0}
+button,select{font:inherit;padding:10px 16px;border:1px solid #8c9bab;border-radius:5px;background:white;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,audio:focus-visible{outline:3px solid #bf6c00;outline-offset:4px}
+button:disabled{opacity:.45;cursor:default}.approve{background:#285b92;color:white;border-color:#285b92}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}.metadata{color:#495c70}audio{width:100%;margin:24px 0 8px}
+#tags{display:flex;gap:12px;flex-wrap:wrap;padding:16px 0}#tags label{display:grid;gap:6px}#tags select:disabled{opacity:1;color:#18283a;background:#e0e9f2}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:20px;font-size:14px}summary{cursor:pointer;padding:12px 0}
+progress{width:150px;accent-color:var(--accent)}#status{min-height:26px;color:#8b3000}kbd{font:inherit;font-weight:600}.hint{font-size:14px;color:#495c70}
+@media(max-width:600px){main{margin:20px auto}h1{font-size:28px}header{gap:12px}.actions button{flex:1}}
+</style>
+<header><strong>SoundReader</strong><span>Отбор музыки</span><span id="progress"></span><progress id="bar"></progress>
+<label>Показать <select id="filter"><option value="unreviewed">Непроверенные</option><option value="low">Низкая уверенность</option><option value="junk">Проверить качество</option><option value="all">Все треки</option></select></label><label><input id="autoplay" type="checkbox"> Автовоспроизведение следующего</label></header>
+<main><div id="status" role="status" aria-live="polite"></div><section id="track">
+<div id="position" class="metadata"></div><h1 id="title"></h1><div id="meta" class="metadata"></div>
+<audio id="player" controls preload="none"></audio><div class="hint">40 секунд из середины трека · <kbd>Пробел</kbd> — воспроизвести / пауза</div>
+<div id="tags"></div><div id="confidence" class="metadata"></div>
+<div class="actions"><button id="approve" class="approve">1 · Одобрить</button><button id="reject">2 · Отклонить</button><button id="edit">E · Изменить</button></div>
+<details><summary>Предложения и данные каждого слоя</summary><pre id="evidence"></pre></details>
+<div class="actions"><button id="prev" aria-label="Предыдущий трек">← Назад</button><button id="next" aria-label="Следующий трек">Вперёд →</button></div>
+</section></main>
+<script>
+const $=id=>document.getElementById(id), token='__TOKEN__';
+let all=[], schemas={}, list=[], index=0, editing=false, saving=false, dirty=false, lastFilter="unreviewed";
+const labels={cue:'Сцена',intensity:'Интенсивность',setting:'Сеттинг',vocals:'Вокал',ambient:'Окружение'};
+const ru={slice_of_life:'Повседневность',comedy:'Комедия',mystery:'Тайна',tension:'Напряжение',battle:'Бой',epic:'Величие',sorrow:'Печаль',romance:'Романтика',awe:'Чудо',dread:'Ужас',triumph:'Триумф',aftermath:'Последствия',travel:'Путешествие',eastern_fantasy:'Восточное фэнтези',western_fantasy:'Западное фэнтези',modern:'Современность',scifi:'Научная фантастика',neutral:'Нейтральный',rain:'Дождь',storm:'Гроза',wind:'Ветер',forest:'Лес',river:'Река',sea:'Море',cave:'Пещера',night_insects:'Ночные насекомые',campfire:'Костёр',tavern:'Таверна',crowd:'Толпа',city:'Город',market:'Рынок',temple:'Храм',battlefield_distant:'Далёкий бой',none:'Нет',true:'Да',false:'Нет'};
+function filtered(){list=all.filter(t=>$('filter').value==='all'||($('filter').value==='low'?(t.proposal?.confidence||0)<.6:$('filter').value==='junk'?t.proposals?.normal?.layers?.features?.evidence?.junk:!t.reviewed));index=Math.min(index,Math.max(0,list.length-1));render()}
+function render(){editing=false;dirty=false;$('edit').textContent='E · Изменить';$('player').pause();const done=all.filter(t=>t.reviewed).length;$('progress').textContent=`Проверено ${done} из ${all.length}`;$('bar').max=all.length;$('bar').value=done;$('track').hidden=!list.length;
+if(!list.length){$('status').textContent='В этом фильтре нет треков. Выберите «Все треки» или добавьте музыку через ingest.';return}
+$('status').textContent='';const t=list[index];$('position').textContent=`Трек ${index+1} из ${list.length}`;$('title').textContent=t.title;$('meta').textContent=[t.artist,t.album,`${Math.round(t.duration)} с`].filter(Boolean).join(' / ');$('player').src='/audio/'+t.id;
+$('confidence').textContent=`Оценка модели: ${Math.round((t.proposal?.confidence||0)*100)}%. ${t.reviewed?(t.rating===1?'Одобрен':'Отклонён'):'Ожидает проверки'}`;
+$('tags').replaceChildren();for(const [key,definition] of Object.entries(schemas[t.kind].properties)){const label=document.createElement('label');label.textContent=labels[key];const select=document.createElement('select');select.dataset.key=key;select.disabled=true;
+for(const value of definition.enum||[false,true]){const o=document.createElement('option');o.value=value;o.textContent=ru[value]||value;select.append(o)}select.value=String(t.tags?.[key]??t.proposal?.tags?.[key]??select.options[0].value);label.append(select);$('tags').append(label)}
+$('evidence').textContent=JSON.stringify(t.proposals?.normal||{},null,2);$('prev').disabled=index===0;$('next').disabled=index===list.length-1;if($('autoplay').checked)$('player').play().catch(()=>{$('status').textContent='Нажмите пробел для воспроизведения'})}
+async function save(rating){if(saving||!list.length)return;saving=true;const t=list[index],tags={};for(const s of $('tags').querySelectorAll('select'))tags[s.dataset.key]=s.dataset.key==='intensity'?Number(s.value):s.dataset.key==='vocals'?s.value==='true':s.value;
+try{const response=await fetch('/api/tracks/'+t.id,{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':token},body:JSON.stringify({rating,tags})});if(!response.ok)throw Error('Не удалось сохранить. Проверьте соединение и теги.');Object.assign(t,await response.json());if($('filter').value!=='unreviewed'&&index<list.length-1)index++;filtered()}catch(e){$('status').textContent=e.message}finally{saving=false}}
+function edit(){if(saving)return;editing=!editing;for(const s of $('tags').querySelectorAll('select'))s.disabled=!editing;$('edit').textContent=editing?'E · Завершить правку':'E · Изменить';if(editing)$('tags').querySelector('select')?.focus()}
+function discard(){return !dirty||confirm('Изменения не сохранены. Отбросить их?')}
+function move(delta){if(saving||!discard())return;index=Math.max(0,Math.min(list.length-1,index+delta));render()}
+$('approve').onclick=()=>save(1);$('reject').onclick=()=>save(-1);$('edit').onclick=edit;$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('filter').onchange=()=>{if(saving||!discard()){$('filter').value=lastFilter;return}lastFilter=$('filter').value;index=0;filtered()};
+$('tags').addEventListener('change',()=>{dirty=true});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+document.addEventListener('keydown',e=>{
+  if(!list.length||e.ctrlKey||e.metaKey||e.altKey)return;
+  const actions={'1':()=>save(1),'2':()=>save(-1),ArrowLeft:()=>move(-1),ArrowRight:()=>move(1),
+    Escape:()=>{if(discard())render()},e:edit,E:edit,'у':edit,'У':edit};
+  if(actions[e.key]){e.preventDefault();actions[e.key]();return}
+  if(e.code==='Space'&&!['INPUT','TEXTAREA'].includes(e.target.tagName)){
+    e.preventDefault();$('player').paused?$('player').play().catch(()=>{$('status').textContent='Не удалось воспроизвести файл'}):$('player').pause()
+  }
+});
+fetch('/api/tracks').then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{all=data.tracks;schemas=data.schemas;filtered()}).catch(()=>{$('track').hidden=true;$('status').textContent='Не удалось загрузить библиотеку. Перезапустите soundlib review.'});
+</script></html>
