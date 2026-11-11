@@ -336,3 +336,54 @@ Installed project-local with `--agent claude-code` (recorded in `skills-lock.jso
 
 The skills found no Major on their own. The six Majors came from cross-reading the consumer code and from executed failure
 injections and repros.
+
+## Resolution — toolkit worker
+
+The coordinator authorized changing the shared contract. The later provenance correction
+supersedes the initial suggestion that all 48 tracks have eastern_fantasy ground truth:
+files 01–04 in each folder are real Kevin MacLeod/Incompetech recordings; 05–08 are
+numpy-generated clips. Folder cues are weak AI labels, and setting is **unlabeled**.
+Revised scores must be read as weak-label agreement, separately for real and synthetic audio.
+
+| Finding | Resolution |
+|---|---|
+| M1 | Fixed: process-v2 records source_trim_start internally and exports intro_skip=0 in player/export coordinates; the contract and schema now agree with playback. |
+| M2 | Fixed: loop is nullable, no candidate means null/0 confidence, and candidates must exclude both baked fades; confidence is exported and validated. Old processed versions must be regenerated. |
+| M3 | Fixed: BEGIN IMMEDIATE re-read/modify/write transactions patch only owned fields; tag preserves fresh reviewed tags, process patches only processed state, ingest refreshes only metadata/paths, review also reads under lock. An injected review during feature extraction survives. |
+| M4 | Fixed: requested CLAP initialization and any per-track layer error fail nonzero; affected track proposals remain untouched, successful layer caches survive, and model-load failures include model/revision/cache instructions. Previous evidence is not silently dropped by opt-outs, and old incomplete versions cannot be presented as newly recomputed blind results. |
+| M5 | Fixed: title_source is migrated on re-ingest; blind metadata blanks all non-embedded titles, including unknown legacy provenance; versioned evaluation refuses older blind proposals. LLM reports split tag/filename groups. |
+| M6 | Fixed to the coordinator's corrected requirement: explicit Chinese/wuxia/xianxia and instrument-aware cue prompts plus setting prompt ensembles; setting distributions reported by real/synthetic group, with no claimed setting ground truth or accuracy. No demand prior was injected into evaluation. |
+| m1 | Fixed: parse pass-2 normalization_type; dynamic fallback is replaced by peak-capped constant gain; remeasure decoded Opus true peak and lower gain/re-encode if needed. Export rejects over-ceiling results; a high-crest regression verifies <=−2 dBTP and records lower LUFS. |
+| m2 | Fixed: ffmpeg/ffprobe PATH preflight; local errors include context and bounded ffmpeg stderr; Gemini diagnostics remain sanitized to type/status code. |
+| m3 | Fixed: CLI stdout is UTF-8 even when redirected; subprocess regression uses a CJK title with inherited cp1251 encoding. |
+| m4 | Fixed: left/right, 1/2, E and Escape intercepted even inside selects; up/down remains selection; dirty navigation warns, status distinguishes approval/rejection, optional autoplay-next added. |
+| m5 | Fixed: changed-path originals are marked superseded only after a replacement exists and excluded from normal pipelines; review is not copied implicitly. Explicit carry-review OLD_ID NEW_ID transfers a reviewed predecessor when requested. |
+| m6 | Fixed using the attribution option: only layers agreeing with at least one final field are credited; full disagreeing evidence remains internal. Weights were not tuned on these weak labels. |
+| m7 | Fixed: nominal Wilson interval, majority baseline, per-class precision/recall, alternate alchemy mapping, cosine>=0.98 connected-component count, equal-cluster agreement, cluster bootstrap interval and leave-cluster-out 1-NN reference; real/synthetic and embedded-title splits added. Prompt revisions are exploratory, not held-out validation. |
+| m8 | Fixed with an implementation adjustment: bounded --workers process pool and reuse of the already decoded trimmed source for loop search, rather than decoding output again. After the enforced constant-gain normalization, spectral similarity is scale invariant, and fade margins are excluded. Speed claims are limited to the recorded run, not an extrapolated 300-track promise. |
+| m9 | Contract amended: ambient compensation uses its own −30 LUFS reference, BGM −21. Reader-app implementation remains with its owner; toolkit worker did not edit mvp. |
+| n1 | Fixed: production allowlist has only localhost/127.0.0.1; tests use a loopback base URL. |
+| n2 | Fixed: evaluate default output is under the selected workdir. |
+| n3 | Fixed: title overflow-wrap:anywhere; confidence copy changed to «Оценка модели». |
+| n4 | Fixed: estimate BPM separately on each window and take median; no artificial splice onset. Octave ambiguity remains an inherent estimate limitation. |
+| n5 | Fixed: genuine manual tag edits export confidence 1 as a documented human review assertion; simulated edits retain model score. Sources are recalculated against final tags. |
+| n6 | Fixed: filename-derived display titles strip numeric prefixes and replace underscores; provenance remains explicit. |
+| n7 | Accepted documented limitation: loopback GETs expose metadata to local processes. README states this explicitly; remote hosting is unsupported. Adding read authentication is not necessary for the single-user scope. |
+
+No Major is rejected. No finding is dismissed without action: m8 uses an equivalent
+lower-decode implementation; m9 requires the separate reader owner; n7 is documented as
+requested. Technical measurements, commands, hashes and remaining limits are recorded in the
+updated HANDOFF-music-library.md and reports/revision-pipeline.json. Historical measurements above
+remain intact as the independent review record, not as current behavior claims.
+
+### Final scope change
+
+The user subsequently rejected this 48-track collection as usable music and stopped accuracy
+work. The active Gemini run was interrupted immediately upon receiving that instruction;
+no more requests were made. The fixture state had 76 reserved request attempts (including
+failures/in-flight interruption), plus at most two external/SDK uncertainty allowances,
+below the 120 ceiling. The partial campaign remains only in gitignored local audit files.
+M5/M6 and cluster-aware evaluator code are retained and tested, but no revision accuracy
+claim is published. All 48 tracks are used solely for a technical pipeline run, with
+Gemini disabled and approvals explicitly simulated. Default Gemini model is now
+gemini-3.5-flash-lite; no calls to that default were made on these fixtures.

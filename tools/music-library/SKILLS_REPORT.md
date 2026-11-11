@@ -8,7 +8,7 @@ https://skills.sh/ before CLI searches. Searches: `python uv pytest`, `uv`, `pyt
 |---|---|---|
 | find-skills (existing) | vercel-labs official CLI | Found narrower official uv and Gemini guidance; no measurable runtime impact. |
 | uv (installed) | astral-sh/agent-plugins; 5.5K installs, 317 GitHub stars | Local project, locked dependencies, uv run/sync; reproducible dependency resolution. No comparative speed benchmark. |
-| gemini-api-dev (installed) | google-gemini/gemini-skills; 26.9K installs, 4,453 stars | Structured output with closed Pydantic enums, current documentation lookup; live accuracy impact unmeasured because API key absent. |
+| gemini-api-dev (installed) | google-gemini/gemini-skills; 26.9K installs, 4,453 stars | Structured output with closed Pydantic enums, current documentation lookup; structured responses validated before user stopped the fixture campaign; no isolated skill-effect measurement. |
 | frontend-design (existing) | anthropics/skills; 1.1M installs, 192,966 stars | Russian single-track listening desk, visible shortcuts and restrained typography; throughput not measured with human reviewers. |
 
 pytest-coverage installed from github/awesome-copilot (13K installs, 41,043 stars),
@@ -18,7 +18,7 @@ encoding, malformed-request, corrupted-output and duplicate-palette-slot regress
 Measured suite coverage increased from 67% to 71% in the coverage runs (the final small
 rating validation adds two lines). This does not establish an effect on tagging accuracy.
 The skill's aspirational 100% coverage was not pursued with mirror/mock-only tests:
-real CLAP/CLI execution is verified by the 48-track run separately; live Gemini remains untested.
+real CLAP/CLI execution is verified by the 48-track run separately; some live Gemini responses were validated before the user stopped that campaign.
 Audio search found ffmpeg-audio-processing (168 installs) and librosa-audio (18).
 Not installed: low adoption and no demonstrated advantage over official filter/API docs.
 CLAP search mostly returned unrelated JS, vision-training and tokenization skills;
@@ -42,5 +42,11 @@ Official references used:
 - https://aistudio.google.com/docs/structured-output.md
 
 The Gemini skill led to upgrading google-genai to 2.30.1 and its compatible Pydantic
-2.12.5 pin, and using the documented interactions structured-output API. That is a
-concrete implementation impact; its live correctness/accuracy remains unmeasured.
+2.12.5 pin, and initially using the documented interactions structured-output API. During revision,
+the adapter moved to generate_content with response_json_schema, explicit timeout and
+a durable request budget after an interactions call stalled. Live outputs validate against
+the closed enums. The user stopped accuracy work on the unsuitable fixture collection;
+no revision accuracy benchmark is published. The configured default is now
+gemini-3.5-flash-lite, per user instruction; that default was not called on this set.
+The skill did not demonstrably improve tagging accuracy: no measurable impact is claimed.
+The revision reused these installed skills and added no new skill dependencies.

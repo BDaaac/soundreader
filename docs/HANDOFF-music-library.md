@@ -1,9 +1,9 @@
 # SoundReader music-library handoff
 
-Completed on branch `music-library` in the dedicated worktree
-`C:/Users/Димаш/orca/workspaces/pet-project/music-library`. No merge, rebase or push.
-The reader app on `mvp` was not touched. Contract copied byte-for-byte from the supplied
-scratchpad into [MUSIC_CONTRACT.md](MUSIC_CONTRACT.md), with Git text conversion disabled.
+Review revision completed on branch `music-library`; no merge, rebase or push. The reader
+app on `mvp` is unchanged. The original copied contract has now been amended with coordinator
+authorization: [MUSIC_CONTRACT.md](MUSIC_CONTRACT.md). Every review finding has a resolution
+in [REVIEW-music-library.md](REVIEW-music-library.md). No Major was rejected.
 
 ## Start here
 
@@ -11,161 +11,169 @@ scratchpad into [MUSIC_CONTRACT.md](MUSIC_CONTRACT.md), with Git text conversion
 cd tools/music-library
 uv sync --locked --extra clap
 uv run soundlib --help
-uv run soundlib review
-# Visit http://127.0.0.1:8765
+uv run soundlib --workdir .soundlib-real ingest LOCAL_AUDIO_FOLDER
+$env:GEMINI_API_KEY = [Environment]::GetEnvironmentVariable('GEMINI_API_KEY','User')
+uv run soundlib --workdir .soundlib-real tag
+uv run soundlib --workdir .soundlib-real review
+# Open http://127.0.0.1:8765, audition and approve/edit/reject.
+uv run soundlib --workdir .soundlib-real process --workers 2
+uv run soundlib --workdir .soundlib-real export output/my-library
 ```
 
-The test DB already exists locally at `tools/music-library/.soundlib/library.sqlite`:
-48 tracks with both blind and normal proposals, 48 CLAP vectors, 3 simulated approvals,
-1 simulated rejection, 44 unreviewed. Output is `tools/music-library/output/test-library`:
-3 BGM Opus files and valid library.json; valid empty ambient.json. These directories are
-gitignored and are not available in a fresh checkout. The review server was stopped after
-testing; launch it with the command above. Simulated decisions are NOT human curation.
+Use a fresh workdir for real curation. The revision's gitignored state is
+`tools/music-library/output/revision-run/state`, and its exported library is
+`tools/music-library/output/revision-run/library`. Every approval there is **simulated**;
+none is a human quality decision. These local files do not exist in a fresh checkout.
+Original audio remains read-only. Audio, keys, vectors, DBs and runtime outputs are ignored.
+No downloader or scraping was added. Ambient uses ingest/tag `--kind ambient`.
 
-Use a fresh `--workdir .soundlib-real` before the subcommand for real curation.
-Do not blindly carry the simulated approvals into a production library.
-For setup, commands, architecture, cache semantics, taxonomy mapping and algorithm limits,
-read [the toolkit README](../tools/music-library/README.md).
+The pinned Python 3.12/uv project uses librosa/pyloudnorm, mutagen, FastAPI, google-genai,
+and optional transformers/torch CLAP. Essentia is not installed: no official Windows wheels.
+Full CLI, demand/gaps, weighting, heuristics, limits and taxonomy: the
+[README](../tools/music-library/README.md).
 
-## Implemented
+## Contract and reliability changes
 
-`soundlib ingest`, `demand`, `gaps`, `tag`, `search`, `evaluate`, `review`, `rate`,
-`process`, `export`, `schemas`. Ambient support uses `ingest/tag --kind ambient`.
-SQLite hash caching, resumable per-track writes, independent layer evidence, reviewed-tag
-preservation, blind evaluation isolation, semantic search, Russian 40-second listening desk,
-loopback-only server, edit/approval keyboard workflow, two-pass loudnorm, silence endpoint
-trim, fades, conservative loop detection, Opus, generated JSON Schemas and validated exports.
-Junk flags are surfaced in review, never deleted automatically. No downloader was built.
+* Exported `intro_skip` is player skip in the exported file: now 0 after source silence
+  trimming. Removed seconds are internal `source_trim_start`, never applied twice.
+* `loop=null` means play once to the end, then select another track. Only candidates with
+  confidence >=0.94 are exported, alongside `loop_confidence`; neither endpoint enters
+  the baked fades. The detector remains best effort and needs listening.
+* Ambient gain compensation uses a -30 LUFS reference; BGM uses -21. **Reader owner must
+  apply these contract changes**, including null loops and player-relative intro_skip.
+* Reprocess old v1 outputs: export rejects them. Regenerate schemas when upgrading readers.
+* SQLite BEGIN IMMEDIATE transactions reread current rows and preserve reviewed tags during
+  concurrent ingestion/tagging/processing. In-place source changes supersede the old record;
+  transfer curation only with explicit `carry-review OLD_ID NEW_ID`.
+* Any requested layer error exits nonzero without resetting the affected track's proposals;
+  prior successes stay cached. Missing Gemini key is an explicit graceful skip. CLAP model
+  failures include setup/cache instructions. Local ffmpeg errors include bounded stderr;
+  Gemini error messages are sanitized to type/status to avoid exposing authenticated URLs.
+* Dynamic loudnorm output is replaced by constant peak-limited gain, followed by encoded
+  Opus true-peak measurement and corrective re-encoding. Peak <=-2 dBTP takes priority over
+  hitting the target LUFS. Process supports bounded --workers and reuses decoded source
+  for loop analysis. Cache keys include process version, hash, target, fade and BPM.
+* Russian review UI keeps shortcuts active within selects, warns on unsaved navigation,
+  distinguishes approved/rejected state, wraps titles, and offers optional next-track
+  autoplay. Loopback GET metadata is readable by other local processes; write token/host
+  checks are enforced. Remote hosting is unsupported.
 
-Pinned uv project uses Python 3.12, librosa/pyloudnorm, mutagen, FastAPI, google-genai and
-optional transformers/torch CLAP. Original audio stays read-only. Keys, audio, embeddings,
-databases, previews and output are ignored by Git. Only aggregate reports are committed.
+## Final user scope: technical fixtures only
 
-## Reproduce the 48-track run
+The user rejected the existing 48 tracks as usable music and stopped the accuracy campaign.
+The active Gemini process was interrupted immediately; no further requests were sent.
+The durable ledger had 76 reserved attempts, including failed/interrupted calls, plus at
+most two catalog/initial-adapter allowances: **at most 78 requests**, below the 120 limit.
+The incomplete run remains only in gitignored output/revision-run audit files. No revision
+accuracy benchmark is published. Historical original-delivery reports are superseded as
+product evidence; this collection is used only to test pipeline mechanics.
 
-From `tools/music-library`:
+The coordinator corrected provenance: files 01-04 in each category folder are real
+Kevin MacLeod/Incompetech recordings; files 05-08 are synthetic clips. Folder labels were
+AI-assigned; setting has no ground truth. Do not label them all eastern_fantasy.
+The generic evaluator retains cluster-aware metrics and title-provenance safeguards for
+future suitable datasets. M5/M6 code is implemented, including instrument-aware CLAP
+prompts, while their accuracy campaign is intentionally out of scope.
+
+Default Gemini model is **gemini-3.5-flash-lite**, per user instruction. It was not called
+on this set. The partial earlier campaign used gemini-3.1-flash-lite after an initial
+interactions request stalled and gemini-3.8-flash returned a server error. The current
+adapter uses generate_content/response_json_schema, a 60-second timeout, one SDK attempt,
+and a durable 118-attempt cap per workdir. Transient provider 503/504 errors were loud,
+recorded and resumable. No error text containing authenticated URLs was printed.
+
+## Reproduce the technical fixture pipeline without Gemini
+
+From tools/music-library:
 
 ```powershell
-uv run soundlib ingest 'C:/Users/Димаш/.gemini/antigravity/scratch/passivki-ost-player/ost/'
+Remove-Item Env:GEMINI_API_KEY -ErrorAction SilentlyContinue
+$source = Join-Path $env:USERPROFILE '.gemini/antigravity/scratch/passivki-ost-player/ost'
+uv run soundlib --workdir output/revision-run/state ingest $source
 uv run soundlib demand examples/demand.json
-uv run soundlib gaps examples/demand.json
-uv run soundlib tag --blind
-uv run soundlib evaluate --output reports/accuracy.json
-uv run soundlib tag
-uv run soundlib search 'tense erhu duel' --limit 3
-uv run python scripts/smoke_finish.py
-uv run python scripts/verify_library.py output/test-library
+uv run soundlib --workdir output/revision-run/state gaps examples/demand.json
+uv run soundlib --workdir output/revision-run/state tag
+uv run python scripts/revision_finish.py
+uv run python scripts/verify_library.py output/revision-run/library
 ```
 
-`smoke_finish.py` is explicitly a simulated test: approve first three hash-sorted BGM tracks,
-reject the fourth, process and export. It writes the aggregate pipeline report. Reruns reuse
-caches, so timings will differ; do not overwrite the original committed benchmark unless
-intending to record a new run. The model initially downloads ~615 MB; once cached,
-`$env:HF_HUB_OFFLINE='1'` supports network-free inference. Gemini is skipped without a key.
+revision_finish.py requires 48 normally tagged fixtures, marks all approvals as simulated,
+processes with two workers, and validates export. It does not call Gemini. Existing partial
+LLM evidence is preserved by design in this local state; new uncached fixture tagging uses
+only CLAP/features. This mixed test state is not an evaluation set or curated library.
+HF_HUB_OFFLINE=1 works after the initial cached model download. Use another workdir for
+real music and never carry these simulated approvals into production.
 
-## Accuracy, timing and output evidence
+## Remaining acceptance work
 
-Eight tracks in each folder; mapping fixed before the run:
-`01_cultivation_peace→slice_of_life`, `02_comedy_trolling→comedy`,
-`03_mystery_intrigue→mystery`, `04_system_alchemy→awe`,
-`05_battle_sword→battle`, `06_epic_sovereign→epic`.
-The alchemy mapping is a documented approximation, not a uniquely correct label.
+Human audition, keyboard/visual walkthrough and timed 300-track review remain unmeasured.
+Browser host was unavailable in the original run; this revision checks JS syntax and API
+regressions without claiming a browser acceptance pass. No real ambient source set was
+provided; synthetic ambient normalization/export and parallel process are tested.
+Vocals is a heuristic, BPM may have octave errors, loop matches need listening, and model
+confidence is uncalibrated. Collect independently human-labeled real audio before tuning
+weights/prompts or asserting setting/intensity/vocals accuracy. Alchemy cue choice remains
+an editorial question. Real MacLeod tracks require correct source-specific attribution
+before distribution; simulated export retains generic user-supplied metadata.
 
-| Layer | Cue accuracy | Coverage / limitation |
-|---|---:|---|
-| Gemini LLM | N/A | 0/48; GEMINI_API_KEY absent |
-| CLAP | 20/48 = **41.67%** | 48/48 predictions |
-| Features | N/A | Features extracted for 48/48, but no cue classifier |
-| Combined | 20/48 = **41.67%** | CLAP is the sole available cue voter |
+## Skills and implementation history
 
-No folder names/path enter blind LLM metadata; audio models never consume metadata.
-The evaluator rejects normal-only results. Features' intensity/vocals accuracy is not
-measurable from folder cue labels. Human labels for those fields are still needed.
-Full 13×13 confusion matrices: [accuracy.json](../tools/music-library/reports/accuracy.json).
-Compact matrix and mapping rationale: README. Prompts were not retuned on this evaluation.
+Used existing find-skills discovery, uv, gemini-api-dev, frontend-design and pytest-coverage;
+no new skills installed for revision. See [SKILLS_REPORT.md](../tools/music-library/SKILLS_REPORT.md)
+and skills-lock.json. Concrete impact: reproducible dependency locking, structured-output
+adapter selection, sequential listening layout and useful coverage gaps. No measured skill
+improvement in tagging accuracy or human throughput is claimed.
 
-Initial ingest: ~5.90 s CLI wall time, 48 added, zero errors. Blind tagging: **390.44 s**
-including initial model setup/download; feature work **65.34 s**, CLAP proposal work
-**62.15 s**. Normal tagging with caches: **14.95 s**. Simulated processing: **18.14 s**;
-export **0.026 s**. Repeat process: **0.011 s**, three cache hits, zero recomputations.
-Final cached blind replay completed in **9.89 s**, zero layer errors and CLI exit 0.
+Original pipeline commits: 2047e90, 3928e72, 3e8e5c9, 48f93b1, 064434a, dce22ff,
+3d2ca87, fa193af; original handoff 077f0e5; independent review b14a719.
+Revision commits: 7981f07 (playback/concurrency/normalization), 5e53e97 (blind tagging,
+failures, cluster evaluation), 3a39758 (review workflow). Subsequent report/check commits
+are listed in the final completion message and git log.
+8e81418 adds provenance validation and Russian shortcut regression checks.
 
-Exported measured loudness: **−21.01, −21.00, −20.99 LUFS**. Two loop fallbacks; one
-similarity candidate with confidence 0.943. All three processed files and both manifests
-validate. The source trim was 0.11–0.15 s. `intro_skip` records already-removed source
-seconds; do not trim exported Opus again. Loop coordinates refer to processed audio.
-Details: [pipeline.json](../tools/music-library/reports/pipeline.json).
+## Revision verification (2026-11-12)
 
-## Exact checks and results
-
-Run from `tools/music-library` unless noted:
+Run from tools/music-library with the pinned environment:
 
 | Command | Result |
 |---|---|
-| `uv sync --locked --extra clap` | Success; pinned environment installed |
-| `uv run pytest -q` | **16 passed**, 6.54 s in final run |
-| `uv run ruff check src tests scripts` | **All checks passed** |
-| `uv run ruff format --check src tests scripts` | **23 files already formatted** |
-| `uv run mypy src scripts` | **Success: no issues in 15 source files** |
-| `uv run python scripts/verify_library.py output/test-library` | library.json: 3 valid; ambient.json: 0 valid; paths/durations checked |
-| `uv run soundlib process` | 0 processed, 3 cached, no errors |
-| `uv run soundlib ingest SOURCE` repeated | 0 added, 48 duplicates, no errors |
-| `uv run soundlib export output/test-library` repeated | 3 BGM, 0 ambient; successful |
-| `uv run soundlib schemas schemas` | Generated three committed schemas |
-| `node --check .soundlib/review-check.js` | Exit 0; script extracted from review.html |
-| Original contract SHA-256 vs docs/MUSIC_CONTRACT.md (PowerShell Get-FileHash) | Equal |
+| `uv run pytest -q` | 24 passed, 1 upstream Starlette/AnyIO deprecation warning; 23.65 s while processing ran concurrently |
+| `uv run ruff check src tests scripts` | All checks passed |
+| `uv run ruff format --check src tests scripts` | 26 files already formatted |
+| `uv run mypy src scripts` | No issues in 17 source/script files |
+| `node scripts/check_review.cjs` | Shortcuts in selects, native up/down, input Space, dirty Escape cancellation, UTF-8 copy passed |
+| `node --check .soundlib/review-check.js` | Extracted review JavaScript syntax passed |
+| `uv run soundlib schemas schemas` | Three schemas regenerated; no drift |
+| `uv run soundlib --workdir output/revision-run/state ingest SOURCE` | 0 added, 48 duplicates, no errors |
+| `uv run soundlib demand examples/demand.json` | Exit 0; histogram/palette JSON written to gitignored output |
+| `uv run soundlib --workdir output/revision-run/state gaps examples/demand.json` | Exit 0; gap JSON written to gitignored output |
+| `uv run soundlib --workdir output/revision-run/state tag` with key removed | 48 tracks, no errors; Gemini explicitly skipped; cached audio layer run 11.36 s |
 
-Coverage diagnostic (before the final two-line rating validation):
-`$env:COVERAGE_FILE='.soundlib/.coverage'; uv run pytest --cov=soundlib --cov-report=term-missing --cov-report=annotate:.soundlib/cov_annotate -q`
-reported **16 passed, 71% statement coverage**, export 100%, review 96%. Real CLAP/CLI
-runs are separate from that unit-test coverage. There is no claim of 100% coverage.
-One upstream Starlette/AnyIO deprecation warning remains; it does not fail tests.
-Real ffmpeg tests include BGM at −21 and ambient at −30, preview generation, silence,
-loops, cached processing, rejection exclusion and corrupted-output detection.
+The regression suite includes real ffmpeg high-crest dynamic-mode fallback and encoded
+true-peak checks; synthetic silence/loop/fade bounds; BGM/ambient export; concurrent review
+injected during tag; source supersession; per-layer failure preservation/nonzero CLI status;
+blind title provenance and clustered metrics; redirected CJK stdout; review API security.
+The JavaScript check uses a DOM stub for event behavior, not a browser rendering or native
+select-popup acceptance test. Windows console encoding and workspace-local pytest temp
+permissions were accounted for. No runtime test failure remains in these checks.
 
-## Skips, resolved failures and remaining acceptance work
+Additional code commit: 2595550 (requested model default and fixture-only smoke script).
 
-* Gemini skipped because `GEMINI_API_KEY` is absent. Structured adapter is implemented,
-  but no live request or LLM accuracy is claimed. SDK and model can be overridden/upgraded
-  deliberately; free-tier eligibility/quota was not verified through an account.
-* Essentia not installed: no official Windows wheels. librosa/pyloudnorm is the supported
-  backend; optional Essentia was not necessary and no unsupported backend is advertised.
-* Browser host unavailable (`The browser access host is unavailable`), so no screenshot,
-  visual acceptance or actual 300-track human-throughput claim. API/preview tests and
-  JavaScript syntax passed. Human listening/keyboard walkthrough is the next acceptance check.
-* Initial pytest temp permission failure and nested temp-directory failure resolved by
-  workspace-local `.pytest_tmp`. Initial google-genai dependency conflict resolved by
-  pinning compatible Pydantic 2.12.5. Windows executable locking avoided during active
-  commands; final normal `uv sync/run` works. Initial PowerShell redirection of model
-  warnings marked the shell invocation failed even though all tagging completed; final
-  cached replay exits 0. Deprecated CLAP `audios` argument replaced with `audio`.
-* No real ambient source set was supplied; ambient normalization/export tested on synthetic
-  audio. No human-scored ambient classifier accuracy is claimed.
-* Semantic accuracy is low for peaceful/mystery/battle scenes. Human review is required;
-  use a new held-out set before tuning prompts/weights. Confidence is uncalibrated, vocals
-  is heuristic, loop matches need listening. No runtime failures remain in the recorded run.
+## Full technical fixture pipeline results
 
-Open product questions: should system/alchemy be `awe` or `mystery` for this novel;
-what false-vocals tolerance is acceptable; is metadata allowed to go to Gemini in real use;
-which independently reviewed music will serve as a validation set? None blocks local use.
+All 48 simulated approvals processed with two workers in **458.90 s**, with zero errors;
+export took **0.513 s**. `uv run python scripts/verify_library.py output/revision-run/library`
+validated 48 BGM entries, an empty ambient manifest, referenced files and durations.
+Repeat `uv run soundlib --workdir output/revision-run/state process --workers 2` completed
+in **2.512 s**, 48 cache hits, zero recomputations/errors; repeated export also passed.
+No runtime audio or DB is committed. The [technical report](../tools/music-library/reports/revision-pipeline.json)
+contains per-file measurements (IDs only) and the cache replay result.
 
-## Skills and commits
-
-Used find-skills discovery, official uv and Gemini skills, frontend-design, and pytest-coverage.
-Installed skills recorded in skills-lock.json. Concrete impact: uv reproducible locking;
-current Gemini structured API/dependency selection; sequential listening layout; coverage
-surfaced real preview/export checks. No measured tagging/throughput improvement attributed
-to skills. Full evidence/rejected candidates: [SKILLS_REPORT.md](../tools/music-library/SKILLS_REPORT.md).
-
-Pipeline commits, in order:
-
-1. `2047e90` chore(music): establish contract and locked Python toolkit
-2. `3928e72` feat(music): verify resumable local audio ingestion
-3. `3e8e5c9` feat(music): allocate demand palettes and report library gaps
-4. `48f93b1` feat(music): add cached CLAP features and blind tagging evaluation
-5. `064434a` feat(music): add Russian keyboard listening and review desk
-6. `dce22ff` feat(music): normalize approved audio with trim fades and loop detection
-7. `3d2ca87` feat(music): validate and export contract-compatible libraries
-8. `fa193af` test(music): verify full pipeline and document measured tagging accuracy
-
-This handoff is added in a final documentation commit. No external PR, push or branch merge.
+Measured decoded Opus true peaks range **-10.75 to -2.87 dBTP**, all below the -2 ceiling.
+Loudness ranges **-25.40 to -20.99 LUFS**: nine dynamic-mode attempts were replaced with
+peak-limited linear gain, deliberately accepting quieter audio instead of violating the
+peak ceiling; the other 39 used linear loudnorm. All exported intro_skip values are 0;
+removed source leading silence ranges 0-1.97 s and remains internal. There are **22**
+non-null loops with confidence **0.94175-0.98935**, all outside the 2.5 s baked fades,
+and **26 null loops**, with no fake full-file loop. These are technical detector outputs,
+not human-approved seamless loops. The request ledger remained 76 after the Gemini stop.
