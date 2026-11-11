@@ -1,5 +1,39 @@
 # SoundReader handoff
 
+## Mobile-first UI — latest UI handoff (2026-11-12)
+
+Implemented the phone-first library and immersive reader, with Russian controls, four themes, local Cyrillic fonts, cover extraction and typographic fallbacks, reading preferences, virtualized contents, scene/music sheets, mini-player, fullscreen settings and Android Back dismissal. Desktop uses a centered reading area and side drawers. The analyzer, batch scripts and analysis prompt/budget documents were not changed.
+
+- Commits: `db0d2e3` (design specification and skill discovery), `f55c173` (mobile implementation), `a64ff8d` (functional and accessibility verification); the following documentation commit contains this handoff and fixture screenshots.
+- Design: [screens, navigation, tokens and wireframes](DESIGN_MOBILE.md). Skills: [research, installation and actual impact](SKILLS_REPORT_UI.md). `find-skills` guided discovery; installed `web-design-guidelines` informed focus, touch targets and reduced motion; `frontend-design` informed the restrained book-first layout, typography and theme system.
+- Music import: desktop directory picker retained; phones accept ZIP or multiple files into OPFS. Existing music schemas and referenced audio are validated before activating a new library; unsafe paths, absent audio and ambiguous basename mappings fail without replacing the previous library. ZIP is required when flattened file names are ambiguous.
+- Reading verification covers center/edge taps, swipe, live font settings, chapter navigation, reload position, scene opening, Android Back, landscape, cover extraction, book deletion, wake-lock lifecycle and OPFS playback after reload. The contents test uses 2,061 chapters with bounded rendered rows.
+
+### Final checks
+
+| Check                                  | Result                                                 |
+| -------------------------------------- | ------------------------------------------------------ |
+| `npm run lint`                         | Passed                                                 |
+| `npm run typecheck`                    | Passed                                                 |
+| `npm run test`                         | Passed: 98 tests, 13 files                             |
+| `npm run build`                        | Passed; existing bundle-size advisory remains          |
+| `npm run test:e2e` with `CAPTURE_UI=1` | Passed: 27 scenarios, including 12 screenshot matrices |
+| `npm run test:e2e:prod`                | Passed: 1 production/offline scenario                  |
+| `npm run format:check`                 | Passed                                                 |
+
+[All 204 fixture-only screenshots](screens/README.md) cover Pixel 7, iPhone 14 viewport and 1440px desktop, each in Day / Sepia / Night / Black, with 17 states per combination. Screens include empty and populated library, grid/list, book menu/delete confirmation, reader with and without chrome, appearance, contents, search, reader menu, scene, music import/playback, mini-player, analytics and settings. Contact sheets for all 12 combinations and representative full-size images were inspected; low-contrast dark-theme deletion controls and a short-screen FAB overlap were corrected. Automated checks cover horizontal overflow, theme text/accent/danger contrast and appearance-sheet touch targets; this is not a complete WCAG or screen-reader audit.
+
+Local real-book smoke check: the permitted 19,274,665-byte EPUB imported and opened in 17,760 ms in this environment; 2,061 contents entries used 24 rendered rows, with no horizontal overflow. No private book text or screenshots were saved to the repository. This single measurement is not a phone performance benchmark.
+
+### Known limits and follow-up
+
+- iPhone screenshots and interaction tests use Chromium emulation. Windows WebKit fails even an isolated `navigator.storage.getDirectory()` call with `UnknownError`, so Safari/iOS engine compatibility remains unverified; Android Chrome on a physical device also needs a smoke test.
+- Screen Wake Lock lifecycle is tested with a mock; actual OS behavior and background audio restrictions require device testing.
+- In-book search opens the matching chapter; it does not highlight or jump to the exact matched paragraph.
+- Music ZIP import is capped at 1 GiB and subject to browser storage quota. Previously successful imported OPFS directories are retained; storage cleanup is follow-up work.
+- Foliate occasionally emits ResizeObserver loop diagnostics during EPUB reflow in development. Rendering and position tests pass; the diagnostic has not been suppressed or claimed fixed.
+- The build reports the existing main-bundle size advisory (about 531 kB minified). Further bundle splitting is outside this UI change.
+
 ## Strengthened-prompt replay — latest handoff (2026-11-12)
 
 Replayed unchanged prompt version 4 on Passivki displayed sections 5–7 using exactly ten additional live requests. This supersedes the earlier statement that the strengthened prompt had not been replayed.
