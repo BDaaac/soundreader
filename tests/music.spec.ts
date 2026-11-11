@@ -141,11 +141,14 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
       value: async () => directory,
       configurable: true,
     });
+    const metrics = { decodes: 0 };
+    Object.assign(window, { __audioMetrics: metrics });
     const decode = AudioContext.prototype.decodeAudioData;
     AudioContext.prototype.decodeAudioData = async function (
       data: ArrayBuffer,
     ) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      metrics.decodes++;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
       return decode.call(this, data);
     };
     const starts: unknown[] = [];
@@ -184,11 +187,23 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
     page.getByRole('button', { name: 'Включить звук' }),
   ).toBeEnabled();
   await page.getByRole('button', { name: 'Включить звук' }).click();
-  await expect(page.getByTestId('playing-track')).toContainText('Synthetic');
+  await expect(page.getByTestId('playing-track')).toContainText('Synthetic', {
+    timeout: 15000,
+  });
+  // Observe several periodic ticks after slow startup, so transient playback cannot pass.
+  await page.waitForTimeout(4000);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __audioMetrics: { decodes: number } })
+          .__audioMetrics.decodes,
+    ),
+  ).toBe(1);
   await expect(page.getByText('Окружение: rain')).toBeVisible();
   const starts = await page.evaluate(
     () => (window as unknown as { __audioStarts: unknown[] }).__audioStarts,
   );
+  expect(starts).toHaveLength(1);
   expect(starts).toEqual(
     expect.arrayContaining([{ loop: true, start: 0.2, end: 1.8, offset: 0.1 }]),
   );

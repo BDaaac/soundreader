@@ -191,7 +191,7 @@ test('recent chapters block repetition, while older uses become eligible', () =>
     chooseTrack(scene(), [t], p, [{ trackId: 't', chapter: 2, at: 0 }], 10)?.id,
   ).toBe('t');
 });
-test('bans win over pins and leitmotifs; dominant leitmotif respects recent history', () => {
+test('bans win over pins and leitmotifs; N5 dominant compatible leitmotif overrides recent history', () => {
   const t = track('t'),
     p = palette([t]);
   const s = scene();
@@ -199,7 +199,7 @@ test('bans win over pins and leitmotifs; dominant leitmotif respects recent hist
   p.leitmotifs['character:иван'] = 't';
   expect(
     chooseTrack(s, [t], p, [{ trackId: 't', chapter: 1, at: 0 }], 2)?.id,
-  ).toBeUndefined();
+  ).toBe('t');
   p.banned = ['t'];
   p.pinned = ['t'];
   expect(chooseTrack(s, [t], p, [], 2)).toBeUndefined();

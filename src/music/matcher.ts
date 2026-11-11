@@ -122,17 +122,7 @@ export function chooseTrack(
     const motif = valid.find(
       (t) => t.id === palette.leitmotifs[entityKey(dominant)],
     );
-    if (
-      motif &&
-      Number.isFinite(fallbackTier(scene, motif)) &&
-      !history.some(
-        (h) =>
-          h.trackId === motif.id &&
-          chapter - h.chapter >= 0 &&
-          chapter - h.chapter <= noRepeat,
-      )
-    )
-      return motif;
+    if (motif && Number.isFinite(fallbackTier(scene, motif))) return motif;
   }
   const recent = new Set(
     history
