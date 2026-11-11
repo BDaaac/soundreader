@@ -55,7 +55,7 @@ def test_real_ffmpeg_approved_export(tmp_path: Path, kind: str) -> None:
     review_track(store, track["id"], 1, tags, simulated=True)
     with pytest.raises(ValueError, match="processed first"):
         export_library(store, tmp_path / "out")
-    result = process_library(store)
+    result = process_library(store, workers=2 if kind == "ambient" else 1)
     assert result["processed"] == 1, result
     assert process_library(store)["cached"] == 1
     assert export_library(store, tmp_path / "out")[kind] == 1

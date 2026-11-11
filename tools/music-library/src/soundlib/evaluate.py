@@ -101,7 +101,7 @@ def accuracy_report(store: Store, namespace: str = "blind") -> dict[str, Any]:
         saved = track.get("proposals", {}).get(namespace, {})
         if not saved:
             raise ValueError(f"Run tag --{namespace} before evaluation; no {namespace} proposals")
-        if namespace == "blind" and "version" in saved and saved["version"] != VERSION:
+        if namespace == "blind" and saved.get("version") != VERSION:
             raise ValueError("Recompute blind tags with the current leakage-safe version")
     clusters, similarities = clusters_for(store, tracks)
     actual = [CATEGORY_CUES[Path(t["source_path"]).parent.name] for t in tracks]

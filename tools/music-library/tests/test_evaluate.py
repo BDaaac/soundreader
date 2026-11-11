@@ -4,6 +4,7 @@ import pytest
 
 from soundlib.db import Store
 from soundlib.evaluate import accuracy_report
+from soundlib.tagging import VERSION
 
 
 def test_evaluation_refuses_nonblind_proposals(tmp_path: Path) -> None:
@@ -19,6 +20,7 @@ def test_evaluation_refuses_nonblind_proposals(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="blind"):
         accuracy_report(store)
     track["proposals"]["blind"] = {
+        "version": VERSION,
         "layers": {"features": {"tags": {"intensity": 1}}, "clap": {"tags": {"cue": "comedy"}}},
         "merged": {"tags": {"cue": "slice_of_life"}, "field_confidence": {"cue": 0.5}},
     }

@@ -201,7 +201,7 @@ def process_library(
 ) -> dict[str, Any]:
     require_audio_tools()
     if not 1 <= workers <= 16:
-        raise ValueError("Workers must be 1?16")
+        raise ValueError("Workers must be between 1 and 16")
     started = time.perf_counter()
     result: dict[str, Any] = {"processed": 0, "cached": 0, "errors": []}
     tracks = [t for t in store.tracks() if t["reviewed"] and t["rating"] == 1]
