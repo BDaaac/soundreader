@@ -387,3 +387,126 @@ M5/M6 and cluster-aware evaluator code are retained and tested, but no revision 
 claim is published. All 48 tracks are used solely for a technical pipeline run, with
 Gemini disabled and approvals explicitly simulated. Default Gemini model is now
 gemini-3.5-flash-lite; no calls to that default were made on these fixtures.
+
+## Re-review — independent verification of the fixes (2026-11-12)
+
+Reviewer: Claude (Orca worker, task `task_3e5031b73808`).
+Scope: commits `7981f07`, `5e53e97`, `3a39758`, `8e81418`, `2595550` and `db7aab3` (HEAD `db7aab3`).
+Consumer: mvp worktree at `0f2a4c9`. That worktree also has uncommitted analyzer/UI edits I did not touch.
+Per the user's decision, the 48 tracks are **technical fixtures only**, and no accuracy campaign was run.
+All runs used fresh gitignored workdirs (`tools/music-library/output/rereview/`), and toolkit code was not modified.
+
+**Merge recommendation: approve for merge into `main`** (no Blocker, no open Major). Before or soon after merging:
+- add the missing regression tests listed under R-m1 (several fixes currently rest on my probes, not on tests);
+- decide whether R-m2 (one bad file stops the whole `tag` run) is the intended policy.
+
+### Checks
+
+| Command / probe | Result |
+|---|---|
+| `uv sync --locked --extra clap` | OK, no changes |
+| `uv run pytest -q` | **24 passed**, 1 Starlette deprecation warning |
+| `ruff check` / `ruff format --check` (src tests scripts) | All checks passed / 26 files formatted |
+| `uv run mypy src scripts` | Success, 17 files |
+| Fresh fixture pipeline: `ingest` 48 + 3 extra fixtures + ambient → `tag` → re-`ingest` → simulated approve all → `process --workers 2` → `export` | All exit 0 (details below) |
+| Pipeline details | `tag` 130.8 s for 48 tracks, model cached. Re-ingest: 0 added, 48 duplicates. `process`: 51 BGM in 626 s with 2 workers, 0 errors. Export: 51 BGM + 1 ambient |
+| `scripts/verify_library.py output/rereview/lib` | library.json 51 validated, ambient.json 1 validated |
+| **mvp zod** (`contract.ts` at `0f2a4c9`, imported directly by Node) | library.json **51 OK**, ambient.json **1 OK**. Unknown `loop_confidence` is stripped by zod, as intended |
+| Extra fixtures | Cyrillic folder: 4 s digital-silence intro, 3.5 s clip. High-crest FLAC (impulses at 0.95 over a −34 dBFS tone) with a mixed Cyrillic/CJK title. 90 s pink-noise ambient |
+
+### Verdicts on the original findings
+
+| Finding | Verdict | Evidence |
+|---|---|---|
+| **M1** intro_skip | **Fixed** | All 52 exported entries have `intro_skip: 0`. The 4 s-silence fixture records `source_trim_start` 3.99 internally only. Its exported Opus has just a 0.35 s quiet start (the fade-in), so the reader no longer skips into the music. Contract text matches. Mutation killed by a test. |
+| **M2** fallback loop | **Fixed** | 28/52 `loop: null`. All 24 non-null loops lie within `[fade, duration−fade]` with `loop_confidence` ≥ 0.9418 (minimum observed). Pydantic rejects a non-null loop below 0.94. The reader (`engine.ts:197,218`) now plays a null-loop track once and advances. |
+| **M3** lost updates | **Fixed** | Repro 1, real `tag` on a cloned DB: a `review_track` during tagging (rating 1, cue romance) survived. Repro 2, real `process`: an edit (cue travel) and a reject made while processing both survived. The rejected track did not get `processed`. `Store.update` uses `BEGIN IMMEDIATE` re-read/modify/write. |
+| **M4** silent CLAP degradation | **Fixed** | With an empty `HF_HOME` and offline mode, `tag` exits **1** and names model, revision and remedy. **0/51** tracks' tags or proposals changed. |
+| **M5** blind title leak | **Fixed (code)** | `llm_metadata` blanks every non-`tag` title in blind mode, and `title_source` is stored and migrated on re-ingest. Mutation killed. No LLM run, as required by the user's scope. |
+| **M6** eastern setting | **Code changed; quality not claimed** | Setting prompts are now 3-prompt ensembles, and cue prompts get a wuxia/xianxia variant. On this run: western 23, scifi 20, modern 5, **eastern 2**, neutral 1. Fixture setting is unlabeled and out of scope, so this is consistent with the documented "no setting accuracy claimed". |
+| m1 loudnorm dynamic / Opus TP | **Fixed** | 10/52 tracks fell back from dynamic to `linear_peak_limited`. **Every output measures ≤ −2.9 dBTP** with ffmpeg `ebur128`; the maximum was −2.9, so no file is above −2. BGM loudness is −20.9 … −25.4 LUFS for real tracks (Ishikari Lore −25.4) and −30.5 for the synthetic crest fixture. Export rejects TP > −2. |
+| m2 error context | **Fixed** | Missing ffmpeg gives an actionable `RuntimeError` and exit 1. Raw stderr is attached to local errors. The CLAP error includes the HF message. |
+| m3 UTF-8 stdout | **Fixed** | Regression test with `PYTHONIOENCODING=cp1251` and a CJK title. Mutation killed. |
+| m4 review keyboard | **Fixed** | Headless Chromium checks: <ul><li>←/→ inside an edit-mode select no longer change the value.</li><li>Navigating with a dirty edit raises a confirm.</li><li>`1` inside a select saves the edit.</li><li>Status shows «Одобрен».</li><li>No horizontal overflow at 375 px.</li><li>No page errors.</li></ul> |
+| m5 supersession | **Fixed** (see R-n3) | Test plus mutation killed. |
+| m6 tag_sources | **Fixed** | Credits only layers that agree. The mutant survives (no test). |
+| m7 evaluation reporting | **Fixed (code)** | Cluster metrics are tested; accuracy campaign out of scope. |
+| m8 throughput | **Fixed** | `--workers` process pool; loop search reuses the decoded source. 2 workers did 51 tracks / ~3 600 s of audio in 626 s. |
+| m9 ambient gain | **Fixed in mvp** | `engine.ts:230-233` now compensates only `bus === 'bgm'`, and the contract documents separate references. |
+| n1 to n7 | **Fixed / documented** | `Host: testserver` → 400; evaluate output follows `--workdir`; titles strip `NN_`. n7 is documented as accepted. |
+
+### Mutation testing
+
+18 hand-written mutants, each reverting one fix, were run against the full suite in a copy of the package.
+
+The first run was invalid: the scratch path exceeded Windows MAX_PATH, so the baseline already failed. After moving the
+copy to a short gitignored path, the baseline was 24/24 green.
+
+**9 killed, 9 survived:**
+
+| Mutant (reverts the fix for…) | Result |
+|---|---|
+| M1 export source trim as `intro_skip` | killed |
+| M2 whole-file fallback loop | killed |
+| M3 tag uses stale `reviewed` flag | killed |
+| M3 tag writes a stale snapshot | killed |
+| m1 skip the dynamic → constant-gain fallback | killed |
+| M5 blind keeps filename titles | killed |
+| m3 no UTF-8 stdout | killed |
+| m5 no supersession | killed |
+| n1 `allowed_hosts=["*"]` | killed |
+| M2 loop range not re-checked against fades (process) | survived. Equivalent today, since `loop_points` already bounds the range. |
+| M2 Pydantic `loop_confidence ≥ 0.94` check removed | survived |
+| **M3 `process` writes a stale snapshot instead of `Store.update`** | **survived** |
+| **M4 CLAP init failure continues degraded** | **survived** |
+| **M4 per-track layer failure does not stop the run** | **survived** |
+| m1 Opus true-peak correction loop disabled | survived. The fixture never needs it. |
+| m1 export TP > −2 guard removed | survived |
+| n5 human-edit `tag_confidence` = 1 | survived |
+| m6 `tag_sources` unfiltered | survived |
+
+The survivors are behaviours I verified by probe above, but no test pins them.
+
+### New issues
+
+No Blocker, no Major.
+
+**Minor**
+- **R-m1. Regression coverage gaps behind 9 surviving mutants.** The most important ones:
+  - concurrent review vs `process` (only a manual `store.update` is tested);
+  - CLAP-init failure: `test_clap_failure_keeps_good_proposals` passes even when tagging continues degraded, because the
+    single fixture track then fails in features and leaves an equivalent state;
+  - the Opus peak-correction loop and the export TP guard;
+  - the schema's loop-confidence floor.
+
+  *Fix:*
+  - a threaded `process` + `review_track` test (my probe is about 20 lines);
+  - assert `tracks == 0` and no `features` call when CLAP init fails;
+  - a fixture whose Opus encode overshoots, or a monkeypatched remeasure;
+  - Pydantic rejecting `loop=[3,10]` with `loop_confidence=0.5`.
+- **R-m2. One failing layer stops the whole `tag` run** (`tagging.py`, `if failed: break`). One corrupt or undecodable file aborts
+  tagging of every track sorted after it, on every rerun, until the file is removed. That is safe for the Gemini budget, but
+  harsh for local decode errors in a 300-track library. *Fix:* stop on the first LLM failure only. For features/CLAP decode
+  errors, record the error, skip the track (proposal untouched) and continue; keep exit 1.
+
+**Nit**
+- **R-n1.** `process` counts a track as `processed` even when the patch was skipped because it was rejected mid-run
+  (my probe: `processed: 3`, but only 2 rows got `processed`). Count only applied patches.
+- **R-n2.** Missing ffmpeg/ffprobe surfaces as a Python traceback. The message is correct and the exit code is 1; catch
+  `RuntimeError` in `cli.main` and print just the message.
+- **R-n3.** Supersession is path-based. A track with two identical copies (`paths=[p1,p2]`) is wholly superseded when only
+  `p1` changes, although `p2` still holds the original bytes. `ingest` also re-reads every track per file (O(n²) JSON parsing);
+  fine at 300 tracks, slow at thousands.
+- **R-n4.** `review_track` sets `human_edited=True` whenever there is no machine proposal, so the export claims
+  `tag_confidence: 1` for an untouched default. Treat a missing proposal as "not edited", or emit 0.
+- **R-n5.** Deep working directories break preview and processing on Windows: ffmpeg cannot write past MAX_PATH (≈260 chars).
+  The test suite fails from a long checkout path. Document it, or use the `\\?\` prefix / shorter temp names.
+- **R-n6 (consumer, informational).** The reader caps loudness compensation at +6 dB (`Math.min(2, …)`), so a peak-limited
+  track below −27 LUFS plays quieter than its neighbours. Only the synthetic crest fixture hit this (−30.5); real
+  peak-limited tracks bottomed out at −25.4.
+
+### Skills (re-review)
+
+I used the previously installed `python-code-review` checklist (error-handling and context) on the new `errors.py` and the
+`tagging.py` failure paths, which surfaced R-m2 and R-n2. I used `security-fastapi` to re-check `allowed_hosts`: no new
+finding. No new skills installed.
