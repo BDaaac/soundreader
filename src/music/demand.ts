@@ -96,9 +96,12 @@ export function buildDemand(
     setting: histogram(scenes.map((s) => s.setting)),
     cue_by_setting,
     ambient: histogram(scenes.map((s) => s.ambient)),
-    leitmotif_candidates: [...entities.values()].sort(
-      (a, b) => b.chapters - a.chapters || a.name.localeCompare(b.name, 'ru'),
-    ),
+    leitmotif_candidates: [...entities.values()]
+      .filter((e) => e.chapters >= 2)
+      .sort(
+        (a, b) => b.chapters - a.chapters || a.name.localeCompare(b.name, 'ru'),
+      )
+      .slice(0, 30),
     suggested_palette: {
       slots: slots
         .filter((s) => s.count)

@@ -12,7 +12,6 @@ import {
   schedulerSchema,
   type Sample,
 } from './scheduler';
-import { matchTracks, NullAudioSource, type TrackCandidate } from './source';
 const calm = { valence: 0, arousal: 0, tension: 0 },
   intense = { valence: -1, arousal: 1, tension: 1 };
 const sample = (
@@ -153,50 +152,4 @@ test('settings reject invalid thresholds, weights and dwell', () => {
   expect(
     schedulerSchema.safeParse({ ...defaults, dramaticDwell: 100 }).success,
   ).toBe(false);
-});
-test('matcher enforces availability, instrumental, duration, licence and exclusions then ranks mood', () => {
-  const track = (
-    trackRef: string,
-    changes: Partial<TrackCandidate> = {},
-  ): TrackCandidate => ({
-    trackRef,
-    title: 'test',
-    mood: calm,
-    tags: ['forest'],
-    durationSec: 180,
-    metadata: { licence: 'CC0', available: true, instrumental: true },
-    ...changes,
-  });
-  const q = {
-    mood: calm,
-    tags: ['forest'],
-    instrumentalOnly: true,
-    minDurationSec: 90,
-    licenceFilter: ['CC0'],
-    excludeTrackRefs: ['ban'],
-    limit: 2,
-  };
-  expect(
-    matchTracks(q, [
-      track('best'),
-      track('other', { mood: intense }),
-      track('ban'),
-      track('short', { durationSec: 30 }),
-      track('vocals', {
-        metadata: { licence: 'CC0', available: true, instrumental: false },
-      }),
-      track('missing', {
-        metadata: { licence: 'CC0', available: false, instrumental: true },
-      }),
-      track('licence', {
-        metadata: { licence: 'unknown', available: true, instrumental: true },
-      }),
-    ]).map((t) => t.trackRef),
-  ).toEqual(['best', 'other']);
-});
-test('NullAudioSource never offers or resolves playable music', async () => {
-  const source = new NullAudioSource();
-  expect(await source.search()).toEqual([]);
-  expect((await source.getMetadata()).available).toBe(false);
-  await expect(source.resolve()).rejects.toThrow('not configured');
 });

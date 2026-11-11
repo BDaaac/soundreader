@@ -30,19 +30,25 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
 }) => {
   await page.route('**/interactions', async (route) => {
     const request = route.request().postDataJSON() as { input: string };
-    const hash = request.input.match(/chapter_id: ([a-f0-9]+)/)![1];
-    const count = Number(request.input.match(/Paragraphs: (\d+)/)![1]);
-    const a = neutralAnalysis({
-      hash,
-      paragraphs: Array(count).fill('fixture'),
-      wordCount: count,
-    } as Chapter);
-    a.scenes[0].cue = 'mystery';
-    a.scenes[0].ambient = 'rain';
-    a.scenes[0].entities = [
-      { kind: 'character', name: 'Тестовый герой', dominance: 0.8 },
-    ];
-    a.entities = [{ kind: 'character', name: 'Тестовый герой' }];
+    const sections = [
+      ...request.input.matchAll(/SECTION (\d+)\nParagraphs: (\d+)/g),
+    ].map((match) => {
+      const count = Number(match[2]);
+      const a = neutralAnalysis({
+        hash: 'provider-does-not-echo-hash',
+        paragraphs: Array(count).fill('fixture'),
+        wordCount: count,
+      } as Chapter);
+      a.scenes[0].cue = 'mystery';
+      a.scenes[0].ambient = 'rain';
+      a.scenes[0].entities = [
+        { kind: 'character', name: 'Тестовый герой', dominance: 0.8 },
+      ];
+      a.entities = [{ kind: 'character', name: 'Тестовый герой' }];
+      return { section: Number(match[1]), analysis: a };
+    });
+    const response =
+      sections.length === 1 ? sections[0].analysis : { sections };
     await route.fulfill({
       json: {
         id: 'mock',
@@ -52,7 +58,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
         steps: [
           {
             type: 'model_output',
-            content: [{ type: 'text', text: JSON.stringify(a) }],
+            content: [{ type: 'text', text: JSON.stringify(response) }],
           },
         ],
       },
@@ -135,6 +141,13 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
       value: async () => directory,
       configurable: true,
     });
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function (
+      data: ArrayBuffer,
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return decode.call(this, data);
+    };
     const starts: unknown[] = [];
     Object.assign(window, { __audioStarts: starts });
     const original = AudioBufferSourceNode.prototype.start;
@@ -177,16 +190,16 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
     () => (window as unknown as { __audioStarts: unknown[] }).__audioStarts,
   );
   expect(starts).toEqual(
-    expect.arrayContaining([
-      { loop: true, start: 0.2, end: 1.8, offset: 0.1 },
-      { loop: true, start: 0, end: 2, offset: 0 },
-    ]),
+    expect.arrayContaining([{ loop: true, start: 0.2, end: 1.8, offset: 0.1 }]),
   );
   await expect(page.getByText('REJECTED', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe(
     'playing',
   );
   await page.getByRole('button', { name: 'Аналитика и палитра' }).click();
+  await page
+    .getByRole('button', { name: 'Создать палитру', exact: true })
+    .click();
   await expect(page.getByText('28 треков', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Экспорт demand.json' }).click();
@@ -205,9 +218,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
   await page
     .getByRole('button', { name: 'Предложить для частых персонажей и мест' })
     .click();
-  await expect(page.getByLabel('Лейтмотив: Тестовый герой')).not.toHaveValue(
-    '',
-  );
+  await expect(page.getByLabel('Лейтмотив: Тестовый герой')).toHaveValue('');
   await page.getByRole('button', { name: 'Закрыть аналитику' }).click();
   await page.getByRole('button', { name: 'Пауза', exact: true }).click();
   expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe(
@@ -219,7 +230,5 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
   ).toBeEnabled();
   await page.getByRole('button', { name: 'Аналитика и палитра' }).click();
   await expect(page.getByText('28 треков', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Лейтмотив: Тестовый герой')).not.toHaveValue(
-    '',
-  );
+  await expect(page.getByLabel('Лейтмотив: Тестовый герой')).toHaveValue('');
 });

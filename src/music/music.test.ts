@@ -191,7 +191,7 @@ test('recent chapters block repetition, while older uses become eligible', () =>
     chooseTrack(scene(), [t], p, [{ trackId: 't', chapter: 2, at: 0 }], 10)?.id,
   ).toBe('t');
 });
-test('bans win over pins and leitmotifs; dominant leitmotif overrides recent history', () => {
+test('bans win over pins and leitmotifs; dominant leitmotif respects recent history', () => {
   const t = track('t'),
     p = palette([t]);
   const s = scene();
@@ -199,7 +199,7 @@ test('bans win over pins and leitmotifs; dominant leitmotif overrides recent his
   p.leitmotifs['character:иван'] = 't';
   expect(
     chooseTrack(s, [t], p, [{ trackId: 't', chapter: 1, at: 0 }], 2)?.id,
-  ).toBe('t');
+  ).toBeUndefined();
   p.banned = ['t'];
   p.pinned = ['t'];
   expect(chooseTrack(s, [t], p, [], 2)).toBeUndefined();
@@ -287,7 +287,7 @@ test('ambient gain defaults to -9dB and all playback settings validate', () => {
 });
 test('TOC jumps defer calm boundary changes until stable, but battle bypasses skim hold', () => {
   const old = scene(),
-    next = { ...scene(), scene_id: 'new' };
+    next = { ...scene(), scene_id: 'new', cue: 'travel' as const };
   const initial = initialState({
     now: 0,
     paragraph: 0,
@@ -349,4 +349,37 @@ test('TOC jumps defer calm boundary changes until stable, but battle bypasses sk
       { jumped: true, sceneIndex: 1 },
     ).switch,
   ).toBe(true);
+});
+
+test('M4: affinity and palette fill cannot cross non-neutral settings', () => {
+  const s = {
+    ...scene(),
+    cue: 'battle' as const,
+    setting: 'eastern_fantasy' as const,
+  };
+  const western = track('western', { cue: 'epic', setting: 'western_fantasy' });
+  expect(fallbackTier(s, western)).toBe(Infinity);
+  expect(chooseTrack(s, [western], palette([western]), [], 0)).toBeUndefined();
+  const a = analysis();
+  a.scenes = [s];
+  expect(
+    buildPalette(buildDemand({ id: 'b', title: '' }, [a]), [western]).trackIds,
+  ).toEqual([]);
+});
+test('M5: a dominant character cannot replace sorrow with a battle motif', () => {
+  const s = {
+    ...scene(),
+    cue: 'sorrow' as const,
+    entities: [{ kind: 'character' as const, name: 'Hero', dominance: 0.9 }],
+  };
+  const battle = track('battle', { cue: 'battle' }),
+    sorrow = track('sorrow', { cue: 'sorrow' });
+  const p = palette([battle, sorrow]);
+  p.leitmotifs['character:hero'] = 'battle';
+  expect(chooseTrack(s, [battle, sorrow], p, [], 0)?.id).toBe('sorrow');
+});
+test('Minor 1: equal musical context survives a chapter boundary', () => {
+  expect(
+    musicTransition(scene(), scene(), true, 1000, undefined, 0, 100).switch,
+  ).toBe(false);
 });

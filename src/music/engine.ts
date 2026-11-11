@@ -17,7 +17,11 @@ export const playbackSchema = z.object({
 export type PlaybackSettings = z.infer<typeof playbackSchema>;
 export const playbackDefaults = playbackSchema.parse({});
 export const relativeGain = (db: number) => 10 ** (db / 20);
-type Voice = { source: AudioBufferSourceNode; gain: GainNode };
+type Voice = {
+  source: { stop(when?: number): void; disconnect(): void };
+  gain: GainNode;
+  media?: HTMLAudioElement;
+};
 type Bus = 'bgm' | 'ambient';
 export class AudioEngine {
   onBgmEnded?: () => void;
@@ -28,6 +32,50 @@ export class AudioEngine {
   private all = new Set<Voice>();
   private epochs: Record<Bus, number> = { bgm: 0, ambient: 0 };
   private buffers = new Map<string, AudioBuffer>();
+  private pending = new Map<string, Promise<AudioBuffer>>();
+  private generation = 0;
+  readonly maxBufferBytes = 64 * 1024 * 1024;
+  get bufferedBytes() {
+    return [...this.buffers.values()].reduce(
+      (n, b) => n + b.length * b.numberOfChannels * 4,
+      0,
+    );
+  }
+  private async buffer(path: string, library: LocalLibraryAudioSource) {
+    const cached = this.buffers.get(path);
+    if (cached) return cached;
+    const existing = this.pending.get(path);
+    if (existing) return existing;
+    const generation = this.generation;
+    const promise = (async () => {
+      const buffer = await this.context!.decodeAudioData(
+        await (await library.read(path)).arrayBuffer(),
+      );
+      const bytes = buffer.length * buffer.numberOfChannels * 4;
+      if (generation === this.generation && bytes <= this.maxBufferBytes) {
+        while (
+          this.bufferedBytes + bytes > this.maxBufferBytes &&
+          this.buffers.size
+        )
+          this.buffers.delete(this.buffers.keys().next().value!);
+        this.buffers.set(path, buffer);
+      }
+      return buffer;
+    })();
+    this.pending.set(path, promise);
+    try {
+      return await promise;
+    } finally {
+      if (this.pending.get(path) === promise) this.pending.delete(path);
+    }
+  }
+  async prepare(
+    track: LibraryTrack | undefined,
+    library: LocalLibraryAudioSource,
+  ) {
+    if (track && track.duration <= 180 && this.context)
+      await this.buffer(track.path, library);
+  }
   async resume() {
     if (!this.context) {
       this.context = new AudioContext();
@@ -41,8 +89,10 @@ export class AudioEngine {
       this.buses.ambient.connect(this.master);
     }
     await this.context.resume();
+    await Promise.all([...this.all].map((v) => v.media?.play()));
   }
   async pause() {
+    for (const voice of this.all) voice.media?.pause();
     await this.context?.suspend();
   }
   configure(p: PlaybackSettings) {
@@ -66,48 +116,110 @@ export class AudioEngine {
     if (!this.context || !this.buses) throw new Error('Сначала включите звук.');
     let incoming: Voice | undefined;
     if (track) {
-      let buffer = this.buffers.get(track.path);
-      if (!buffer) {
-        buffer = await this.context.decodeAudioData(
-          await (await library.read(track.path)).arrayBuffer(),
-        );
+      if (bus === 'ambient' || track.duration > 180) {
+        const file = await library.read(track.path);
         if (epoch !== this.epochs[bus]) return;
-        this.buffers.set(track.path, buffer);
-        while (this.buffers.size > 4)
-          this.buffers.delete(this.buffers.keys().next().value!);
-      }
-      if (epoch !== this.epochs[bus]) return;
-      const source = this.context.createBufferSource();
-      source.buffer = buffer;
-      const gain = this.context.createGain();
-      source.connect(gain);
-      gain.connect(this.buses[bus]);
-      source.loop = !!track.loop;
-      if (track.loop) {
-        source.loopStart = Math.min(track.loop[0], buffer.duration);
-        source.loopEnd = Math.min(track.loop[1], buffer.duration);
-        if (source.loopEnd <= source.loopStart)
-          throw new Error('Точки повтора выходят за длину аудио.');
-      }
-      gain.gain.value = 0;
-      source.start(
-        0,
-        Math.min(
-          'intro_skip' in track ? track.intro_skip : 0,
-          Math.max(0, buffer.duration - 0.01),
-        ),
-      );
-      incoming = { source, gain };
-      this.all.add(incoming);
-      source.onended = () => {
-        source.disconnect();
-        gain.disconnect();
-        this.all.delete(incoming!);
-        if (bus === 'bgm' && this.current[bus] === incoming && !source.loop) {
-          delete this.current[bus];
-          this.onBgmEnded?.();
+        const url = URL.createObjectURL(file);
+        const media = new Audio(url);
+        media.preload = 'auto';
+        const node = this.context.createMediaElementSource(media);
+        const gain = this.context.createGain();
+        gain.gain.value = 0;
+        node.connect(gain);
+        gain.connect(this.buses[bus]);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let disposed = false;
+        const cleanup = () => {
+          if (disposed) return;
+          disposed = true;
+          clearTimeout(timer);
+          media.pause();
+          media.removeAttribute('src');
+          media.load();
+          node.disconnect();
+          gain.disconnect();
+          URL.revokeObjectURL(url);
+          this.all.delete(voice);
+        };
+        const voice: Voice = {
+          media,
+          gain,
+          source: {
+            stop: (when = this.context!.currentTime) => {
+              clearTimeout(timer);
+              const delay =
+                Math.max(0, when - this.context!.currentTime) * 1000;
+              if (delay) timer = setTimeout(cleanup, delay);
+              else cleanup();
+            },
+            disconnect: cleanup,
+          },
+        };
+        media.currentTime = 'intro_skip' in track ? track.intro_skip : 0;
+        if (track.loop) {
+          const [start, end] = track.loop;
+          media.ontimeupdate = () => {
+            if (media.currentTime >= end) media.currentTime = start;
+          };
+          media.onended = () => {
+            media.currentTime = start;
+            void media.play().catch(() => cleanup());
+          };
+        } else
+          media.onended = () => {
+            cleanup();
+            if (bus === 'bgm' && this.current[bus] === voice) {
+              delete this.current[bus];
+              this.onBgmEnded?.();
+            }
+          };
+        this.all.add(voice);
+        try {
+          await media.play();
+        } catch (error) {
+          cleanup();
+          throw error;
         }
-      };
+        if (epoch !== this.epochs[bus]) {
+          cleanup();
+          return;
+        }
+        incoming = voice;
+      } else {
+        const buffer = await this.buffer(track.path, library);
+        if (epoch !== this.epochs[bus]) return;
+        const source = this.context.createBufferSource();
+        source.buffer = buffer;
+        const gain = this.context.createGain();
+        source.connect(gain);
+        gain.connect(this.buses[bus]);
+        source.loop = !!track.loop;
+        if (track.loop) {
+          source.loopStart = Math.min(track.loop[0], buffer.duration);
+          source.loopEnd = Math.min(track.loop[1], buffer.duration);
+          if (source.loopEnd <= source.loopStart)
+            throw new Error('Точки повтора выходят за длину аудио.');
+        }
+        gain.gain.value = 0;
+        source.start(
+          0,
+          Math.min(
+            'intro_skip' in track ? track.intro_skip : 0,
+            Math.max(0, buffer.duration - 0.01),
+          ),
+        );
+        incoming = { source, gain };
+        this.all.add(incoming);
+        source.onended = () => {
+          source.disconnect();
+          gain.disconnect();
+          this.all.delete(incoming!);
+          if (bus === 'bgm' && this.current[bus] === incoming && !source.loop) {
+            delete this.current[bus];
+            this.onBgmEnded?.();
+          }
+        };
+      }
     }
     const now = this.context.currentTime;
     const old = this.current[bus];
@@ -147,12 +259,16 @@ export class AudioEngine {
   }
   clearLibrary() {
     this.stop();
+    this.generation++;
+    this.pending.clear();
     this.buffers.clear();
   }
   async destroy() {
     this.stop();
     await this.context?.close();
     this.context = undefined;
+    this.generation++;
+    this.pending.clear();
     this.buffers.clear();
   }
 }

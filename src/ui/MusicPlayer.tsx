@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { words } from '../core/text';
 import type { Chapter, Position, Book } from '../core/model';
 import type { Analysis, Scene } from '../analysis/schema';
 import { cacheKey } from '../analysis/analyzer';
@@ -37,11 +38,19 @@ export function MusicPlayer({
     () => (bookId ? db.books.get(bookId) : undefined),
     [bookId],
   );
+  const storedPalette = useLiveQuery(
+    async () =>
+      (await db.settings.get(`palette:${bookId}`))?.value as
+        Palette | undefined,
+    [bookId],
+  );
   const analyses = useLiveQuery(async () => {
     const rows = await db.analyses.bulkGet(
       chapters.map((c) => cacheKey(c.hash, model)),
     );
-    return rows.filter((r) => !!r).map((r) => r!.data as Analysis);
+    return rows
+      .filter((r) => r?.source === 'gemini')
+      .map((r) => r!.data as Analysis);
   }, [chapters, model]);
   const demand = useMemo(
     () => buildDemand(book ?? { id: bookId ?? '', title: '' }, analyses ?? []),
@@ -77,10 +86,18 @@ export function MusicPlayer({
       chapterWords: chapters[position.chapter].wordCount,
       scene,
       sceneIndex,
+      nextScene: analyses?.find(
+        (a) => a.chapter_id === chapters[position.chapter].hash,
+      )?.scenes[sceneIndex + 1],
+      remainingWords: chapters[position.chapter].paragraphs
+        .slice(position.paragraph, scene.end_paragraph + 1)
+        .reduce((n, p) => n + words(p), 0),
+      wpm: position.wpm,
       navigation: position.navigation,
       demand,
+      palette: storedPalette,
     });
-  }, [position, chapters, scene, sceneIndex, demand]);
+  }, [position, chapters, scene, sceneIndex, demand, analyses, storedPalette]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (!document.hidden)
@@ -121,6 +138,11 @@ export function MusicPlayer({
           <strong data-testid="playing-track">{snapshot.track}</strong>
           <small>{snapshot.attribution}</small>
         </>
+      )}
+      {demand.chapters >= 10 && (
+        <p className="hint">
+          Накоплено 10 глав: сохраните или обновите палитру в аналитике.
+        </p>
       )}
       <p className="hint">Окружение: {snapshot.ambient}</p>
       <label>
@@ -222,15 +244,24 @@ function BookAnalytics({
   async function suggest() {
     if (!palette) return;
     const bindings = { ...palette.leitmotifs };
-    for (const entity of demand.leitmotif_candidates.slice(0, 5)) {
+    for (const entity of demand.leitmotif_candidates
+      .filter(
+        (e) =>
+          e !== demand.leitmotif_candidates.find((x) => x.kind === 'character'),
+      )
+      .slice(0, 5)) {
       const relevant = analyses
         .flatMap((a) => a.scenes)
-        .find((s) =>
+        .filter((s) =>
           s.entities.some((e) => entityKey(e) === entityKey(entity)),
         );
-      if (!relevant) continue;
+      const counts = new Map<string, number>();
+      for (const s of relevant) counts.set(s.cue, (counts.get(s.cue) ?? 0) + 1);
+      relevant.sort((a, b) => counts.get(b.cue)! - counts.get(a.cue)!);
+      const representative = relevant[0];
+      if (!representative) continue;
       const track = chooseTrack(
-        relevant,
+        representative,
         musicLibrary.tracks,
         { ...palette, leitmotifs: {} },
         [],
@@ -304,7 +335,7 @@ function BookAnalytics({
       <p className="hint">
         25–40 треков, если в библиотеке достаточно подходящих записей.
         Сохраняется до явного пересоздания. Недавние треки исключаются;
-        лейтмотив имеет приоритет над этим исключением.
+        лейтмотивы учитывают настроение сцены и недавние повторы.
       </p>
       <button
         disabled={!snapshot.library || !demand.scenes}

@@ -2,6 +2,7 @@ import type { Scene } from '../analysis/schema';
 import { repository } from '../storage/repository';
 import {
   defaults,
+  lookAhead,
   type SchedulerParams,
   type SchedulerState,
 } from '../audio/scheduler';
@@ -23,12 +24,16 @@ interface CurrentScene {
   paragraph: number;
   chapterWords: number;
   scene: Scene;
+  nextScene?: Scene;
+  remainingWords?: number;
+  wpm?: number;
   demand: Demand;
+  palette?: Palette;
 }
 export class MusicController {
   private observation?: { chapter: number; index: number; paragraph: number };
   private sceneNumber = 0;
-  constructor() {
+  constructor(private engine = new AudioEngine()) {
     this.engine.onBgmEnded = () => {
       if (this.snapshot.playing)
         void this.resetTrack().catch(() =>
@@ -36,12 +41,14 @@ export class MusicController {
         );
     };
   }
-  private engine = new AudioEngine();
+  private ticking = false;
   private current?: CurrentScene;
   private playedScene?: CurrentScene;
   private state?: SchedulerState;
   private epoch = 0;
   private ambientId?: string;
+  private ambientCandidate?: string;
+  private ambientSince = 0;
   private listeners = new Set<() => void>();
   settings: PlaybackSettings = playbackDefaults;
   scheduler: SchedulerParams = defaults;
@@ -156,20 +163,29 @@ export class MusicController {
       );
   }
   async tick() {
+    if (this.ticking) return;
+    this.ticking = true;
+    try {
+      await this.runTick();
+    } finally {
+      this.ticking = false;
+    }
+  }
+  private async runTick() {
     const current = this.current;
     if (!current || !this.snapshot.playing || !this.snapshot.library) return;
-    const epoch = ++this.epoch;
-    let palette = await repository.setting<Palette | undefined>(
-      `palette:${current.bookId}`,
-      undefined,
-    );
+    const epoch = this.epoch;
+    let palette = current.palette;
     if (!palette) {
-      if (!current.demand.scenes) {
-        this.update({ status: 'Сначала проанализируйте хотя бы одну главу.' });
-        return;
-      }
-      palette = buildPalette(current.demand, musicLibrary.tracks);
-      await repository.setSetting(`palette:${current.bookId}`, palette);
+      // Keep the library available until the reader explicitly saves a palette.
+      palette = {
+        bookId: current.bookId,
+        trackIds: musicLibrary.tracks.map((t) => t.id),
+        pinned: [],
+        banned: [],
+        leitmotifs: {},
+        createdAt: 0,
+      };
     }
     if (epoch !== this.epoch) return;
     const observed = this.observation;
@@ -251,10 +267,45 @@ export class MusicController {
         });
       this.playedScene = current;
     }
-    const ambient = musicLibrary.ambient.find(
+    if (
+      current.nextScene &&
+      !this.state?.skimming &&
+      lookAhead(
+        current.remainingWords ?? Infinity,
+        current.wpm ?? 250,
+        this.scheduler,
+      ).prepare
+    ) {
+      const history = await repository.setting<Played[]>(
+        `played:${current.bookId}`,
+        [],
+      );
+      const next = chooseTrack(
+        current.nextScene,
+        musicLibrary.tracks,
+        palette,
+        history,
+        current.chapter,
+        this.settings.noRepeatChapters,
+        () => 0,
+      );
+      void this.engine.prepare(next, musicLibrary).catch(() => {});
+    }
+    const ambientOptions = musicLibrary.ambient.filter(
       (a) => a.ambient === current.scene.ambient && a.ambient !== 'none',
     );
-    if (ambient?.id !== this.ambientId) {
+    const ambient =
+      ambientOptions.find((a) => a.id === this.ambientId) ??
+      ambientOptions[Math.floor(Math.random() * ambientOptions.length)];
+    if (this.ambientCandidate !== current.scene.ambient) {
+      this.ambientCandidate = current.scene.ambient;
+      this.ambientSince = performance.now();
+    }
+    if (
+      !this.state?.skimming &&
+      (!this.ambientId || performance.now() - this.ambientSince >= 2000) &&
+      ambient?.id !== this.ambientId
+    ) {
       await this.engine.transition(
         'ambient',
         ambient,

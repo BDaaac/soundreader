@@ -40,7 +40,15 @@ export function musicTransition(
     !previous ||
     urgent ||
     (!result.state.skimming &&
-      (chapterChanged ||
+      ((chapterChanged &&
+        !!previous &&
+        (previous.cue !== next.cue ||
+          previous.setting !== next.setting ||
+          previous.intensity !== next.intensity ||
+          Math.abs(previous.affect.valence - next.affect.valence) +
+            Math.abs(previous.affect.arousal - next.affect.arousal) +
+            Math.abs(previous.affect.tension - next.affect.tension) >
+            s.low)) ||
         (chapterWords >= p.longChapterWords && result.switch)));
   return {
     switch: change,

@@ -1,7 +1,7 @@
 import type { Scene } from '../analysis/schema';
 import { eligible, entityKey, type Cue, type LibraryTrack } from './contract';
 import type { Demand } from './demand';
-/** Ordered musical neighbours; setting fit remains a tie-breaker within affinity fallback. */
+/** Ordered musical neighbours; setting compatibility is required in every tier. */
 export const affinity: Record<Cue, Cue[]> = {
   slice_of_life: ['travel', 'comedy', 'romance'],
   comedy: ['slice_of_life', 'travel', 'romance'],
@@ -34,6 +34,8 @@ export function fallbackTier(
   scene: Pick<Scene, 'cue' | 'setting' | 'intensity'>,
   track: LibraryTrack,
 ) {
+  if (track.setting !== scene.setting && track.setting !== 'neutral')
+    return Infinity;
   if (
     track.cue === scene.cue &&
     track.setting === scene.setting &&
@@ -43,7 +45,9 @@ export function fallbackTier(
   if (track.cue === scene.cue && track.setting === scene.setting) return 1;
   if (track.cue === scene.cue && track.setting === 'neutral') return 2;
   const neighbor = affinity[scene.cue].indexOf(track.cue);
-  return neighbor >= 0 ? 3 + neighbor : Infinity;
+  return neighbor >= 0
+    ? 3 + neighbor + (track.setting === scene.setting ? 0 : 3)
+    : Infinity;
 }
 export function buildPalette(
   demand: Demand,
@@ -81,7 +85,13 @@ export function buildPalette(
     (a, b) => b.rating - a.rating || a.id.localeCompare(b.id),
   )) {
     if (ids.length >= target) break;
-    if (!ids.includes(t.id)) ids.push(t.id);
+    if (
+      !ids.includes(t.id) &&
+      demand.suggested_palette.slots.some((slot) =>
+        Number.isFinite(fallbackTier(slot, t)),
+      )
+    )
+      ids.push(t.id);
   }
   return {
     bookId: demand.bookId,
@@ -112,7 +122,17 @@ export function chooseTrack(
     const motif = valid.find(
       (t) => t.id === palette.leitmotifs[entityKey(dominant)],
     );
-    if (motif) return motif;
+    if (
+      motif &&
+      Number.isFinite(fallbackTier(scene, motif)) &&
+      !history.some(
+        (h) =>
+          h.trackId === motif.id &&
+          chapter - h.chapter >= 0 &&
+          chapter - h.chapter <= noRepeat,
+      )
+    )
+      return motif;
   }
   const recent = new Set(
     history
