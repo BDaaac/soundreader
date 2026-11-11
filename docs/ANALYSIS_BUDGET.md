@@ -1,3 +1,5 @@
+> Current configuration (Passivki 200 task): primary and bulk defaults are `gemini-3.5-flash-lite`, 5 RPM / 250,000 TPM / 500 RPD. The 500 RPD ceiling is the user's estimate, **not verified** by this key's responses. Successful Interactions responses exposed no quota headers; overload responses supplied only `Retry-After: 30`. Historical trials below retain their original model/default descriptions. Saved user settings are preserved.
+
 # Analysis request budget
 
 Checked against official Google documentation on 2026-11-11.
@@ -121,3 +123,43 @@ A direct 3.8 Flash versus Flash-Lite scene-quality comparison **could not be com
 The official [3.8 Flash model page](https://aistudio.google.com/docs/models/gemini-3.8-flash) and [3.5 Flash-Lite model page](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) list structured-output support and 1,048,576 input / 65,536 output-token limits. Those capabilities do not guarantee availability on this key. Project quotas still need checking in AI Studio. At the task's assumed 20 RPD and this measured three-section packet size, ideal throughput is 60 sections/day (687 packets / 35 quota days for 2,061 sections); overloads and retries reduce it. This does not establish the highest-RPD free model.
 
 No application defect was reproduced in this round, so no production code or cache version changed. The strict validator remained enabled throughout; no endpoint clamping, marker injection or heuristic substitution was used to make results pass.
+
+## Passivki 200 workflow
+
+The new Russian editor prompt, rolling story/glossary context, iteration scores and limitations are documented in [PROMPT_DESIGN.md](PROMPT_DESIGN.md). Defaults now follow the user's explicit Flash-Lite choice. Larger packets were measured: six sections returned structurally valid but semantically coarse results; four sections with improved instructions met the 9/10 chapter-level trial gate. A fixed-seed scene-level audit follows the full run. All provider calls, including errors, consume the persistent request ledger; SDK retries are off.
+
+The prompt trial spent exactly 30 requests across versions 5/6/7 (7 + 14 + 9). Version 7 yielded ten valid sections after a rejected row was retried alone. Its remaining material trial error was section 13's final arena scene. The full run has an independent 150-request hard cap and resumes from disk without requesting validated sections again. `--sections 13,55 --reanalyze` explicitly invalidates only selected cached rows while preserving usage. Do not change the prompt version in a live cache directory; a mismatch is rejected.
+
+Actual quota capacity cannot be inferred from successes or overloads. Configure lower limits with CLI flags if AI Studio specifies them; no rotation or extra key is used. Four-section ideal throughput at an assumed 500 RPD would be 2,000 sections/day, but this excludes retries, per-minute limits and outages and is not an observed guarantee.
+
+## Passivki sections 1–200 — final measurements (2026-11-12)
+
+Both application defaults are **gemini-3.5-flash-lite**. The first pass used four-section packets, then three after broader quality problems surfaced; corrections used singletons. The final CLI default is three, a cost compromise rather than a guarantee of semantic quality. The base prompt is `ru-editor-context-7`; eight successful correction requests also contain logged editorial observations (seven sections, with section 30 corrected once more).
+
+| Measure                                   | Result                                                                                 |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| Prompt iteration requests                 | 30/30 (versions 5/6/7: 7/14/9)                                                         |
+| Main run + corrections                    | 129/150; first pass 93, corrections 36                                                 |
+| Entire task requests                      | 159; one key, no SDK retries                                                           |
+| Main provider responses                   | 101 HTTP 200 / 28 HTTP 503                                                             |
+| Main elapsed time                         | 48.61 minutes including cooldowns and review                                           |
+| Reported main input / output tokens       | 1,140,420 / 303,857                                                                    |
+| Successful request mean / median latency  | 8.682 / 8.255 seconds                                                                  |
+| Accepted / rejected returned section rows | 232 / 9, including replacements                                                        |
+| Final archive validity                    | 200/200 sections, 369 scenes; exact coverage, enums, Zod and both instrumental markers |
+| Demand                                    | Recomputed equal to shared contract; 32 allocated tracks                               |
+
+No token usage was reported for 503s. Successful responses provided no quota-limit headers; overloads supplied `Retry-After: 30`. The key's exact RPM/TPM/RPD remains **unverified**, and 500 RPD remains the user's supplied ceiling.
+
+| Successful packet size | Responses | Mean latency | Mean input tokens | Mean output tokens |
+| ---------------------- | --------- | ------------ | ----------------- | ------------------ |
+| 1                      | 41        | 6.237 s      | 6,480             | 1,818              |
+| 2                      | 1         | 7.758 s      | 9,456             | 2,309              |
+| 3                      | 38        | 9.381 s      | 13,291            | 3,382              |
+| 4                      | 21        | 12.235 s     | 17,153            | 4,690              |
+
+These mix different source sections and retry/editorial conditions. Four-section packets introduced corrupted names in 12 sections; individual re-analysis corrected all detected cases. A conservative source-grounding guard prevents unsupported names and associated summaries from propagating through rolling context.
+
+The randomly selected 15-section source audit initially accepted **15/29 scenes (51.7%)**. Individual retries improved it to **28/37 (75.7%)**, and human editorial observations plus targeted retries yielded **39/39 acceptable scenes** in the same sample. The final score is **human-assisted correction, not a blind model accuracy estimate**. Unreviewed sections may still contain missed tone changes, invented ambience, or coarse boundaries. Keep Flash-Lite as the requested model, but use singletons and editorial review where music-fit quality matters; larger-packet efficiency did not establish unattended high-quality output.
+
+Artifacts are in `C:/Users/Димаш/Desktop/it/pet-project/output/passivki/`; `quality-review.json` records every sampled scene and `run-log.json` records requests, usage and editorial context. No original source paragraphs or credentials are exported. Import `analysis-001-200.json` in the reader scene panel to use it without new requests.

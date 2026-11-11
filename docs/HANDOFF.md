@@ -1,5 +1,20 @@
 # SoundReader handoff
 
+## Passivki 200 analysis — latest handoff (2026-11-12)
+
+- `7ef73e8`: Russian editor prompt v7, rolling story/glossary context, Flash-Lite primary/bulk defaults, resumable budgeted Node CLI, validated archive import with automatic analysis disabled, regression and browser coverage.
+- `48ddebc`: source-grounded reference filtering after live name corruption, safer three-section default, canonical exported `section_<real section>_scene_<index>` IDs with regression coverage, and 5xx timeout-message cooldown protection.
+- All seven checks pass on the implementation: lint, typecheck, **97 unit tests / 15 files**, build, **7/7** development e2e, **1/1** production e2e, format check. Production build retains the existing ~504 kB chunk advisory. Credential scans of tracked files and the built bundle are clean.
+- Prompt design, translator evidence, the 30-request trial and the later batch-quality correction are in [PROMPT_DESIGN.md](PROMPT_DESIGN.md). The source translator project was read-only; its settings/key files were not opened.
+- Output destination: `C:/Users/Димаш/Desktop/it/pet-project/output/passivki/`. No book source paragraphs or credentials are committed. `output/` is ignored in this worktree.
+- `e8ebf7b`: explicit editorial-observation input for targeted re-analysis, recorded in the request ledger and covered by transport/provenance tests.
+- **Delivered:** `analysis-001-200.json` (200 sections, 369 scenes), exact-contract `demand.json` (32 allocated tracks), Russian `summary.md`, full `run-log.json`, and detailed `quality-review.json`. All scene IDs are canonical real-section IDs. The archive was independently checked against the parsed EPUB: Zod/enums, exact paragraph coverage, both instrumental markers and recomputed demand all pass. All 12 detected garbled-name cases were re-requested; the final source-word name scan has no candidates (not a proof of semantic identity).
+- **Live cost:** 30/30 prompt-trial requests plus 129/150 main/correction requests = **159 total**; main/correction runtime **48.61 minutes**, including cooldowns and review. Main ledger: 101 HTTP 200, 28 HTTP 503, 1,140,420 input / 303,857 output tokens reported on successes. Mean successful request 8.682 s, median 8.255 s; mixed packet sizes, so these are operational rather than controlled benchmark averages.
+- **Quality, honestly separated:** fixed-seed 15-section source audit initially accepted **15/29 scenes (51.7%)**; singleton retries improved it to **28/37 (75.7%)**; factual editorial feedback and targeted retries yielded **39/39 acceptable scenes** in the same corrected sample. The last number is human-assisted and in-sample, **not an independent accuracy estimate for the other 185 sections**. Initial provisional section-98 fire objection was withdrawn because the closed enum has only campfire, not a burning-building category. Untouched sections still need semantic review before treating the music tags as authoritative.
+- **Recommendation:** use Flash-Lite as requested, but do not claim unattended high-quality tagging from these results. CLI defaults to three sections as a cost compromise; singleton analysis plus human review is the safer quality workflow. No music was sourced/generated, no key rotation, no merge or push.
+
+The historical handoffs below describe earlier model defaults and smaller tests; the current defaults are **gemini-3.5-flash-lite for both primary and bulk**. Saved user settings remain intact. Configured 500 RPD is a user estimate, not a verified provider quota.
+
 ## Strengthened-prompt replay — latest handoff (2026-11-12)
 
 Replayed unchanged prompt version 4 on Passivki displayed sections 5–7 using exactly ten additional live requests. This supersedes the earlier statement that the strengthened prompt had not been replayed.
