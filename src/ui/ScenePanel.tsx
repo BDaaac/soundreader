@@ -1,3 +1,4 @@
+import { musicLabel } from './musicLabels';
 import { useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../storage/repository';
@@ -127,11 +128,13 @@ export function ScenePanel({
           : 'Показан нейтральный профиль. Включите анализ сцен и добавьте ключ в настройках.'}
       </p>
       <h3>Музыкальное направление</h3>
-      <p>{scene.musical_direction.suggested_genres.join(', ')}</p>
+      <p>
+        {scene.musical_direction.suggested_genres.map(musicLabel).join(', ')}
+      </p>
       <p className="hint">
-        {scene.musical_direction.lead_instruments.join(', ')}
+        {scene.musical_direction.lead_instruments.map(musicLabel).join(', ')}
         <br />
-        {scene.musical_direction.target_bpm_range.join('–')} BPM · без вокала
+        {scene.musical_direction.target_bpm_range.join('–')} уд/мин · без вокала
       </p>
       <details>
         <summary>Все рекомендации модели</summary>

@@ -1,13 +1,16 @@
+import { readingDefaults } from '../ui/preferences';
 import type { Book, Chapter, Position } from '../core/model';
 import type { ReaderView, Theme } from './ReaderView';
 const colors: Record<Theme, [string, string]> = {
-  light: ['#fff', '#26364a'],
-  dark: ['#202b3a', '#e0e6ef'],
-  sepia: ['#f2e8d4', '#44382b'],
+  light: ['#f8f9fc', '#202839'],
+  dark: ['#192131', '#e5e9f2'],
+  sepia: ['#f3e8d3', '#403527'],
+  black: ['#000000', '#eeeeee'],
 };
 /** A small CSS-column paginator. Text is inserted as textContent, never HTML. */
 export class TextReader implements ReaderView {
   private jumping = false;
+  private prefs = readingDefaults;
   private host?: HTMLElement;
   private flow?: HTMLElement;
   private viewport?: HTMLElement;
@@ -62,8 +65,12 @@ export class TextReader implements ReaderView {
     viewport.style.background = bg;
     viewport.style.color = fg;
     flow.style.fontSize = `${this.font}px`;
-    const width = Math.max(120, this.host.clientWidth - 64),
-      height = Math.max(120, this.host.clientHeight - 64);
+    flow.style.fontFamily = `"${this.prefs.family}", serif`;
+    flow.style.lineHeight = String(this.prefs.lineHeight);
+    flow.style.textAlign = this.prefs.align;
+    viewport.style.padding = `${this.prefs.margin}px`;
+    const width = Math.max(120, this.host.clientWidth - this.prefs.margin * 2),
+      height = Math.max(120, this.host.clientHeight - this.prefs.margin * 2);
     this.stride = width + 40;
     Object.assign(flow.style, {
       width: `${width}px`,
@@ -108,7 +115,7 @@ export class TextReader implements ReaderView {
     if (!this.flow || !this.viewport || !this.book) return;
     this.page = Math.max(0, Math.min(page, this.pages - 1));
     this.flow.style.transform = `translateX(${-this.page * this.stride}px)`;
-    const left = this.viewport.getBoundingClientRect().left + 32;
+    const left = this.viewport.getBoundingClientRect().left + this.prefs.margin;
     let paragraph = 0,
       offset = 0;
     for (const [i, p] of Array.from(this.flow.children).entries()) {
@@ -148,6 +155,8 @@ export class TextReader implements ReaderView {
       navigation: this.jumping,
       offset,
       page: this.page,
+      pages: this.pages,
+      fraction: (this.chapter + this.page / this.pages) / this.chapters.length,
       updatedAt: Date.now(),
       wpm: this.wpm,
     });
@@ -178,8 +187,14 @@ export class TextReader implements ReaderView {
     this.layout();
     this.jumping = false;
   }
-  style(fontSize: number, theme: Theme) {
-    if (this.font === fontSize && this.theme === theme) return;
+  style(fontSize: number, theme: Theme, prefs = readingDefaults) {
+    if (
+      this.font === fontSize &&
+      this.theme === theme &&
+      JSON.stringify(this.prefs) === JSON.stringify(prefs)
+    )
+      return;
+    this.prefs = prefs;
     this.font = fontSize;
     this.theme = theme;
     this.layout();

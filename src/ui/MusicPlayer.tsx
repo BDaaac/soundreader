@@ -1,3 +1,6 @@
+import { useDialogHistory } from './dialogHistory';
+import { musicLabel } from './musicLabels';
+import { MusicImport } from './MusicImport';
 import {
   useEffect,
   useMemo,
@@ -112,10 +115,8 @@ export function MusicPlayer({
   return (
     <section className="music-player" aria-label="Музыкальный проигрыватель">
       <h3>Звучание книги</h3>
+      <MusicImport />
       <div className="music-actions">
-        <button onClick={() => void music.connect()}>
-          Выбрать папку музыки
-        </button>
         {!snapshot.library && (
           <button onClick={() => void music.connect(true)}>
             Разрешить доступ
@@ -130,6 +131,15 @@ export function MusicPlayer({
           {snapshot.playing ? 'Пауза' : 'Включить звук'}
         </button>
       </div>
+      <button
+        disabled={!snapshot.playing}
+        onClick={() => void music.resetTrack()}
+      >
+        Пропустить трек
+      </button>
+      <button aria-pressed={snapshot.locked} onClick={() => music.toggleLock()}>
+        {snapshot.locked ? 'Разрешить смену музыки' : 'Удерживать текущий трек'}
+      </button>
       <p role="status" data-testid="music-status">
         {snapshot.status}
       </p>
@@ -144,7 +154,7 @@ export function MusicPlayer({
           Накоплено 10 глав: сохраните или обновите палитру в аналитике.
         </p>
       )}
-      <p className="hint">Окружение: {snapshot.ambient}</p>
+      <p className="hint">Окружение: {musicLabel(snapshot.ambient)}</p>
       <label>
         Громкость
         <input
@@ -216,6 +226,7 @@ function BookAnalytics({
   analyses: Analysis[];
   close: () => void;
 }) {
+  useDialogHistory(true, close);
   const dialog = useRef<HTMLDialogElement>(null);
   const palette = useLiveQuery(
     async () =>
@@ -310,7 +321,7 @@ function BookAnalytics({
               .sort((a, b) => b[1] - a[1])
               .map(([key, value]) => (
                 <div className="histogram-row" key={key}>
-                  <span>{key}</span>
+                  <span>{musicLabel(key)}</span>
                   <meter value={value} min="0" max="1" />
                   <span>{Math.round(value * 100)}%</span>
                 </div>
@@ -322,10 +333,10 @@ function BookAnalytics({
         <summary>Музыкальные ситуации по мирам</summary>
         {Object.entries(demand.cue_by_setting).map(([setting, cues]) => (
           <section key={setting}>
-            <h4>{setting}</h4>
+            <h4>{musicLabel(setting)}</h4>
             {Object.entries(cues).map(([cue, value]) => (
               <p key={cue}>
-                {cue}: {Math.round(value * 100)}%
+                {musicLabel(cue)}: {Math.round(value * 100)}%
               </p>
             ))}
           </section>
@@ -358,7 +369,8 @@ function BookAnalytics({
                   <span>
                     {track.title}
                     <small>
-                      {track.cue} / {track.setting} / {track.intensity}
+                      {musicLabel(track.cue)} / {musicLabel(track.setting)} /{' '}
+                      {track.intensity}
                     </small>
                   </span>
                   <label>

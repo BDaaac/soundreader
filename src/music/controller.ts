@@ -60,6 +60,7 @@ export class MusicController {
   settings: PlaybackSettings = playbackDefaults;
   scheduler: SchedulerParams = defaults;
   snapshot = {
+    locked: false,
     playing: false,
     library: false,
     track: '',
@@ -74,6 +75,9 @@ export class MusicController {
     };
   };
   getSnapshot = () => this.snapshot;
+  toggleLock() {
+    this.update({ locked: !this.snapshot.locked });
+  }
   private update(value: Partial<typeof this.snapshot>) {
     this.snapshot = { ...this.snapshot, ...value };
     for (const fn of this.listeners) fn();
@@ -224,7 +228,7 @@ export class MusicController {
       { jumped, sceneIndex: this.sceneNumber },
     );
     this.state = change.state;
-    if (change.switch) {
+    if (change.switch && (!this.snapshot.locked || !this.playedScene)) {
       const history = await repository.setting<Played[]>(
         `played:${current.bookId}`,
         [],

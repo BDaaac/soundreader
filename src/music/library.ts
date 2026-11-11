@@ -40,6 +40,7 @@ export class LocalLibraryAudioSource implements AudioSource {
     const handle = await picker();
     await this.load(handle);
     await repository.setSetting('musicRoot', handle);
+    await repository.setSetting('musicImported', false);
   }
   async restore(request = false) {
     const handle = await repository.setting<Directory | undefined>(
@@ -47,9 +48,13 @@ export class LocalLibraryAudioSource implements AudioSource {
       undefined,
     );
     if (!handle) return false;
-    const permission = request
-      ? await handle.requestPermission({ mode: 'read' })
-      : await handle.queryPermission({ mode: 'read' });
+    // OPFS handles on Safari do not expose the external-file permission API.
+    const imported = await repository.setting('musicImported', false);
+    const permission = imported
+      ? 'granted'
+      : request
+        ? await handle.requestPermission({ mode: 'read' })
+        : await handle.queryPermission({ mode: 'read' });
     if (permission !== 'granted') return false;
     await this.load(handle);
     return true;
