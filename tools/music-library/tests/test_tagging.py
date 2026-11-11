@@ -10,6 +10,7 @@ def test_weighted_merge_and_abstention() -> None:
         },
         "bgm",
     )
+    assert result["sources"] == ["clap", "features"]
     assert result["tags"]["cue"] == "battle"
     assert result["tags"]["intensity"] == 3
     assert 0 < result["confidence"] < 1

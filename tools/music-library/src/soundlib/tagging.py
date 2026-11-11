@@ -102,7 +102,13 @@ def tag_library(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     require_audio_tools()
-    summary: dict[str, Any] = {"tracks": 0, "errors": [], "skipped": [], "layer_seconds": {}}
+    summary: dict[str, Any] = {
+        "tracks": 0,
+        "failed_tracks": 0,
+        "errors": [],
+        "skipped": [],
+        "layer_seconds": {},
+    }
     clap = None
     if use_clap:
         try:
@@ -164,8 +170,13 @@ def tag_library(
             summary["layer_seconds"][name] = summary["layer_seconds"].get(name, 0) + (
                 time.perf_counter() - layer_start
             )
+            if failed:
+                break
         if failed:
-            break
+            summary["failed_tracks"] += 1
+            if name == "llm":
+                break
+            continue
 
         def apply(row: dict[str, Any], incoming: dict[str, Any] = layers) -> None:
             prior = row.get("proposals", {}).get(namespace, {})

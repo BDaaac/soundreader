@@ -215,13 +215,17 @@ def process_library(
         elif item.get("cached"):
             result["cached"] += 1
         else:
+            applied = False
 
             def patch(row: dict[str, Any]) -> None:
+                nonlocal applied
                 if row["reviewed"] and row["rating"] == 1 and not row.get("superseded_by"):
                     row["processed"] = item["processed"]
+                    applied = True
 
             store.update(item["id"], patch)
-            result["processed"] += 1
+            if applied:
+                result["processed"] += 1
 
     if workers == 1:
         for args in arguments:

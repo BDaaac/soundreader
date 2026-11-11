@@ -35,7 +35,8 @@ def review_track(
             reviewed=True,
             rating=rating,
             simulated_review=simulated,
-            human_edited=validated != track.get("proposal", {}).get("tags", {}),
+            human_edited=bool(track.get("proposal", {}).get("tags"))
+            and validated != track["proposal"]["tags"],
         )
 
     return store.update(track_id, change)

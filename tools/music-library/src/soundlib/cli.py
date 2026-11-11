@@ -129,6 +129,9 @@ def main() -> None:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if result.get("errors"):
             raise SystemExit(1)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
     finally:
         store.close()
 
