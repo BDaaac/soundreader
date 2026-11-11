@@ -443,3 +443,105 @@ The following current statuses supersede the historical M7/R1 and queue-retry de
 Final checks: `lint` PASS; `typecheck` PASS; `test` **77/77, 12 files**; `build` PASS (**45** precache entries, main JS **488.59 kB** uncompressed); `test:e2e` **6/6**; `test:e2e:prod` **1/1**; `format:check` PASS; `git diff --check` PASS. Temporary mutation edits were restored before final checks and were not committed. No skipped tests.
 
 TXT layout inference remains heuristic for intrinsically ambiguous unpunctuated text; no parser can recover authorial paragraph intent when the source supplies identical evidence for wrapping and paragraph boundaries. The committed fixtures exercise the actual reviewed failures and all three requested layout classes, without private-book content. No new live model-quality or latency measurement is claimed.
+
+## Re-review 3
+
+Reviewer: Claude Code (Orca task `task_e2800957fad5`), 2026-11-11. This section covers fix commits `3ccf810` and `a05c926`, plus the resolution notes in `39be0f3`. Method, as in the previous rounds:
+
+- I read the diff and reran every check.
+- I reran my TXT probes, using synthetic text only: hard-wrapped, single-newline, mixed with interior blank lines or `* * *`, the earlier N2/M7 cases, dialogue, an epigraph block, and `splitTxt` with headings.
+- I ran queue probes against the real `AnalysisQueue` on fake-indexeddb: timeout skip-ahead, a 400 on every request, one bad section at different packet positions, a 429, and a one-hour 503 outage. I ran the outage on this round's code and on the round-2 `queue.ts`.
+- I mutation-tested every fix: temporarily reverted it, ran its tests, then restored the file.
+
+The probes and mutants were not committed, and the working tree is clean.
+
+### Checks
+
+| Command                 | Result                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| `npm run lint`          | PASS                                                       |
+| `npm run typecheck`     | PASS                                                       |
+| `npm test`              | PASS: **77 tests, 12 files**                               |
+| `npm run build`         | PASS; precache 45 entries (1608.04 KiB); main JS 488.59 kB |
+| `npm run test:e2e`      | PASS: 6/6                                                  |
+| `npm run test:e2e:prod` | PASS: 1/1                                                  |
+| `npm run format:check`  | PASS                                                       |
+
+### TXT probes (paragraph counts)
+
+| Case                                                                    | Expected | Got               |
+| ----------------------------------------------------------------------- | -------- | ----------------- |
+| 5 hard-wrapped Russian paragraphs × 6 lines (N2)                        | 5        | **5** (`wrapped`) |
+| 20 indented one-line paragraphs, one interior blank line (R1)           | 20       | **20** (`lines`)  |
+| The same with `\n\n* * *\n\n` in the middle (R1)                        | 21       | **21**            |
+| 20 unindented one-line paragraphs, one interior blank line              | 20       | **20**            |
+| Pure single-newline / padded with blank lines (M7)                      | 20 / 20  | **20 / 20**       |
+| Wrapped block + 20 one-line paragraphs + wrapped block                  | 22       | **22** (`mixed`)  |
+| 4 unpunctuated dash-dialogue lines + blank + 20 one-line paragraphs     | 24       | **24**            |
+| 2-line epigraph + two 10-line blocks                                    | 22       | **22**            |
+| `splitTxt`: `Глава 1` + mixed 20 lines, `Глава 2` + 5 lines             | [21, 6]  | **[21, 6]**       |
+| `splitTxt`: two chapters of hard-wrapped paragraphs                     | [6, 2]   | **[6, 2]**        |
+| lib.ru style: hard-wrapped, paragraphs marked by indent, no blank lines | 4        | 1 (see S4)        |
+
+### Verdict per finding
+
+| Finding                   | Verdict                                         | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1 (mixed TXT collapses)  | **Fixed**                                       | Every R1, N2 and M7 probe above is correct. Layout is now decided per block, with a document vote as a tie-breaker. Mutants killed: dropping the local `lines` decision, using only the document layout, dropping the `mixed` vote, dropping the short-line rule. Mutants **survived**: removing the indent/dash `marked` rule, and calling `paragraphs()` from `splitTxt` without the document layout (S3).                                                                                                                                                                                                                                                                                |
+| M7 (single-newline TXT)   | **Fixed**                                       | This was partially fixed in round 2. With R1 fixed, the mixed-layout case now holds as well.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| R2 (head `retrySingle`)   | **Fixed**                                       | The new R2 test kills the mutant that survived in round 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| R3 (timeout blocks queue) | **Fixed as specified, but regresses (S1)**      | Probe: section 0 times out every time, out of 3 sections. Calls were `[0,1,2]`, `[0]`, `[0]`, `[1]`, `[0]`, `[2]`. Section 0 is `blocked` after 3 single-section failures, sections 1 and 2 are analyzed, and 6 requests are reserved. With section 1 failing out of 5, it is the only section blocked, and 4 are done. ScenePanel shows the failure, and «Проанализировать заново» resets the counter. Mutants killed: model-wide cooldown restored, never blocking, the ScenePanel alert removed (`reader.spec.ts` R3). Mutant **survived**: `enqueue` no longer keeps `transportFailures` (S3). **Dropping the model-wide cooldown for every non-429 error regresses 5xx outages (S1).** |
+| R4 (repeated 400s)        | **Fixed as specified, with a side effect (S2)** | Probe: a 400 on every request gives 2 requests, then the queue pauses with the new message. All sections stay `pending` with `retrySingle`. Earlier the queue blocked one section per request. Two bad sections in positions 1 and 5 of 8 are each `blocked`, the other 6 are done, and nothing pauses. Mutants killed: threshold, success reset, fingerprint check. Mutants **survived**: the reset on non-400 errors, and the requeue of earlier rejected keys at pause (S3).                                                                                                                                                                                                             |
+| Earlier findings          | Still fixed                                     | B1, B2, M1–M6, M8, N1–N7: the full suite and e2e pass, and the earlier regression tests are unchanged or extended. The 429 path still uses the model-wide cooldown. In my probe, a section rate-limited on every request retried alone and was never blocked.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+### New issues
+
+**Major**
+
+1. **S1. A Gemini 5xx outage now uses up the whole daily request ledger and blocks sections.** `src/analysis/queue.ts`, transport-error branch.
+   - R3 made **every** non-429 error per-section. A 503 "model is overloaded" (frequent on the free tier), other 5xx errors, and fetch failures while `navigator.onLine` is true no longer back off the whole model. Each failure only delays its own section, so the next ready section is sent on the next 2 s tick, limited only by RPM.
+   - Probe: 30 sections at default settings (5 RPM, 20 RPD), with every request returning 503 for one hour.
+
+     | Code               | Requests | Sections blocked | Local ledger afterwards                           |
+     | ------------------ | -------- | ---------------- | ------------------------------------------------- |
+     | This round         | **20**   | **4**            | Full: "Пауза до …: лимит запросов."               |
+     | Round-2 `queue.ts` | 7        | 0                | Not full; backoff of 30 s, 1, 2, 4, 8, 16, 32 min |
+
+     This round's code sent 12 of the 20 requests in the first 4 minutes.
+
+   - **Effect:** after the outage ends, analysis stays stopped for up to 24 hours because the local ledger is full. Each blocked section also needs a manual «Проанализировать заново». The quota-preserving behaviour the budget design depends on is lost for the most common transient error on the free tier.
+   - **Fix:**
+     - Use per-section skip-ahead and the 3-strike block only for timeouts. Timeouts are the size-specific case R3 was about, and the R3 test already throws a `TimeoutError`.
+     - For status ≥ 500 and for network errors, restore the model-wide cooldown with exponential backoff, and do not count them toward `transportFailures`.
+     - Add a test where every request returns 503: assert a bounded number of requests and no blocked sections.
+
+**Minor**
+
+2. **S2. One rejected section at the head of a packet pauses the whole queue.** The packet's 400 and the head section's single-section retry carry the same message, which counts as two identical 400s. The resolution notes say this is intended ("including packet-to-singleton repeats").
+   - Probe: section 0 out of 5 is content-rejected. Calls were `[0..4]`, then `[0]`, then the queue paused. Nothing was analyzed, and analysis resumes only after a settings change.
+   - With the same bad section in position 1, it is blocked alone and the other 4 are analyzed.
+   - The head is always the next section to read, so this is the most likely position. It contradicts N6: "the rest of the queue continues".
+   - **Fix:** count a repeat only when the new rejection includes a section that was not in the previous rejected set. In practice, that means two single-section rejections on different sections.
+3. **S3. Five fix paths are untested.** These mutants survived:
+   - Removing the `marked` indent/dash rule. The 2-line dialogue fixture is already split by the short-line `mixed` fallback.
+   - Not passing the document layout from `splitTxt`.
+   - `enqueue` no longer preserving `transportFailures`. A re-enqueue on navigation would reset the 3-strike counter.
+   - Not resetting the 400 streak on a non-400 error.
+   - Not requeueing earlier rejected keys at pause. A section blocked by a single-section 400 just before the pause would stay blocked after the settings change.
+
+   Add one assertion each. The last two matter most.
+
+**Nit**
+
+4. **S4. Hard-wrapped TXT that marks paragraphs only by indent, with no blank lines, becomes a single paragraph.** This is the lib.ru style. Probe: 4 indented paragraphs × 6 lines give **1**. This is pre-existing: the round-1 code also gave 1. `blockLayout` could split a `wrapped` block before lines that start with an indent, when the indent is rare (for example, under 30% of lines). This is a backlog item, not a merge blocker.
+
+### Merge recommendation
+
+**Not ready, one small fix away.**
+
+- R1 (and with it M7), R2, R3 and R4 are fixed as specified and covered by tests that fail when the fix is reverted.
+- TXT import is sound for every layout I probed except the pre-existing lib.ru case (S4).
+- S1 is a regression in R3's fix. Under a routine Gemini 503 overload it spends the whole free-tier day and blocks sections, which the round-2 code did not.
+- **Restore the model-wide backoff for 5xx and network errors, and keep per-section skip-ahead for timeouts only, with a 503 test.** After that the branch is **ready to merge with minors**: S2 and S3 can follow, and S4 goes to the backlog.
+
+**Counts:** R1, R2, R3 and R4 fixed; M7 is now fully fixed. Mutants: **11 of 16 killed**, 5 survived (S3). New issues: **0 Blocker, 1 Major, 2 Minor, 1 Nit**.
