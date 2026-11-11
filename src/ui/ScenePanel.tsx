@@ -9,6 +9,7 @@ import {
   type AnalysisSettings,
 } from '../analysis/queue';
 import { neutralAnalysis, type Analysis } from '../analysis/schema';
+import { SchedulerPreview } from './SchedulerPreview';
 const moods: Record<string, string> = {
   serene: 'Спокойствие',
   melancholic: 'Меланхолия',
@@ -153,6 +154,11 @@ export function ScenePanel({
         {settings?.enabled && pending ? ` В очереди: ${pending}.` : ''}
       </p>
       <p className="hint">Музыка появится в следующей версии.</p>
+      <SchedulerPreview
+        chapter={chapter}
+        position={position}
+        analysis={shown}
+      />
     </aside>
   );
 }

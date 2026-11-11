@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import type { Chapter } from '../core/model';
 import { analysisSchema, validateAnalysis, type Analysis } from './schema';
@@ -48,6 +47,7 @@ export class GeminiAnalyzer implements ChapterAnalyzer {
     };
   }
   async analyze({ chapter }: AnalyzeRequest, signal?: AbortSignal) {
+    const { GoogleGenAI } = await import('@google/genai');
     const client = new GoogleGenAI({ apiKey: this.key });
     const result = await client.interactions.create(
       {

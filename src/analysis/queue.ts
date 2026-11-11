@@ -40,6 +40,23 @@ export interface Usage {
   at: number;
   tokens: number;
 }
+export function retryAfter(error: unknown, now: number): number {
+  if (typeof error !== 'object' || error === null) return 0;
+  const obj = error as {
+    headers?: Headers | Record<string, string>;
+    response?: { headers?: Headers };
+  };
+  const headers = obj.headers ?? obj.response?.headers;
+  const value =
+    headers instanceof Headers
+      ? headers.get('retry-after')
+      : headers?.['retry-after'];
+  if (!value) return 0;
+  const seconds = Number(value);
+  return Number.isFinite(seconds)
+    ? Math.max(0, seconds * 1000)
+    : Math.max(0, Date.parse(value) - now) || 0;
+}
 export function nextAllowed(
   usage: Usage[],
   tokens: number,
@@ -51,6 +68,8 @@ export function nextAllowed(
     .sort((a, b) => a.at - b.at);
   const minute = day.filter((u) => now - u.at < 60000);
   let due = now;
+  if (day.length)
+    due = Math.max(due, day[day.length - 1].at + 60000 / settings.rpm);
   if (day.length >= settings.rpd)
     due = Math.max(due, day[day.length - settings.rpd].at + 86400000);
   if (minute.length >= settings.rpm)
@@ -75,6 +94,14 @@ export class AnalysisQueue {
   ) {}
   async enqueue(chapters: Chapter[], current: number, model: string) {
     await this.database.transaction('rw', this.database.queue, async () => {
+      const activeBook = chapters[0]?.bookId;
+      await this.database.queue
+        .where('status')
+        .equals('pending')
+        .and((j) => j.bookId !== activeBook && j.priority < 100000)
+        .modify((j) => {
+          j.priority += 100000;
+        });
       for (const c of chapters) {
         if (!c.paragraphs.length) continue;
         const key = cacheKey(c.hash, model);
@@ -119,7 +146,9 @@ export class AnalysisQueue {
   private async run(settings: AnalysisSettings, signal?: AbortSignal) {
     const now = this.now();
     const cooldownKey = `cooldown:${settings.model}`;
-    const cooldown = Number((await this.database.settings.get(cooldownKey))?.value ?? 0);
+    const cooldown = Number(
+      (await this.database.settings.get(cooldownKey))?.value ?? 0,
+    );
     if (now < cooldown) return;
     const jobs = (
       await this.database.queue.where('status').equals('pending').toArray()
@@ -192,7 +221,10 @@ export class AnalysisQueue {
             'Проверьте API-ключ, доступ к модели и идентификатор модели в настройках.',
         });
         await this.database.queue.update(job.key, { due: now + 60000 });
-        await this.database.settings.put({key:cooldownKey,value:now+60000});
+        await this.database.settings.put({
+          key: cooldownKey,
+          value: now + 60000,
+        });
         return;
       }
       if (e instanceof InvalidAnalysis || status === 400) {
@@ -211,12 +243,12 @@ export class AnalysisQueue {
           due: now + 60000,
         });
       } else {
-        const retryAt=now+backoff(job.attempts);
+        const retryAt = now + backoff(job.attempts, retryAfter(e, now));
         await this.database.queue.update(job.key, {
           attempts: job.attempts + 1,
           due: retryAt,
         });
-        await this.database.settings.put({key:cooldownKey,value:retryAt});
+        await this.database.settings.put({ key: cooldownKey, value: retryAt });
       }
       await this.database.settings.put({
         key: 'analysisStatus',
