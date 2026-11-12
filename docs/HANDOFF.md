@@ -1,5 +1,15 @@
 # SoundReader handoff
 
+## UI v2 — latest handoff (2026-11-12)
+
+Implemented the ReadEra-style library and reader patterns while retaining SoundReader identity, and moved Gemini/music configuration into full-screen Settings. Dexie v2 preserves existing books, positions and analyses while adding collections, trash and anchored annotations. Daily-reading additions include format adapters, PWA intake, device speech with sentence highlights/ducking, portable JSON backup and reading statistics. No cloud-owned files were modified; Account/sync is reserved for that branch.
+
+Commits: `936b134`, `5bee9c3`, `3b23a88`, `23963ad`, `ebc1ec2`, plus the documentation/evidence commit containing this handoff. All seven checks pass: lint, typecheck, **116 unit tests / 18 files**, build, **33 development e2e passed / 12 optional old captures skipped**, **2 production e2e**, format check. A final Settings layout correction was rebuilt and verified in all four screenshot journeys. Real CDP touch tests retain B1/M1 paging/Back behavior and cover TXT/EPUB/FB2 selection, saved highlights after reload and bookmarks.
+
+See [REPORT_UI_V2.md](REPORT_UI_V2.md) for delivery details, [DESIGN_MOBILE_V2.md](DESIGN_MOBILE_V2.md) for parity/wireframes and [100 generated-fixture screenshots](screens/v2/README.md) for Pixel 7/desktop Day/Night evidence. [SKILLS_REPORT_UI.md](SKILLS_REPORT_UI.md) records the repeated discovery and concrete impact of the one new local Android-design skill.
+
+Known limits: PDF deferred after an unsuitable phone-rendering probe; MOBI/AZW3 adapters lack representative browser fixtures; physical Android share/file integration and Russian device voice require device testing. Backup excludes source ebook/audio files and cover blobs, with explicit UI disclosure; reimport reconnects matching books. Speech stops at chapter end and statistics are estimates. Optional dictionary and exact-match whole-book search highlighting are absent. Existing Foliate ResizeObserver diagnostics and build advisories remain. No merge, rebase, push or live analysis spending occurred.
+
 ## Passivki 200 analysis — latest handoff (2026-11-12)
 
 - `7ef73e8`: Russian editor prompt v7, rolling story/glossary context, Flash-Lite primary/bulk defaults, resumable budgeted Node CLI, validated archive import with automatic analysis disabled, regression and browser coverage.
