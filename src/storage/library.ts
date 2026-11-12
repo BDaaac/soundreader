@@ -50,8 +50,14 @@ export const library = {
         db.annotations,
         db.collections,
         db.feedback,
+        db.analyses,
       ],
       async () => {
+        const removedHashes = new Set(
+          (await db.chapters.where('bookId').equals(bookId).toArray()).map(
+            (c) => c.hash,
+          ),
+        );
         await db.books.delete(bookId);
         for (const table of [
           db.chapters,
@@ -62,6 +68,19 @@ export const library = {
         ])
           await table.where('bookId').equals(bookId).delete();
         await db.positions.delete(bookId);
+        const remainingHashes = new Set(
+          (await db.chapters.toArray()).map((c) => c.hash),
+        );
+        await db.analyses
+          .filter((row) => {
+            try {
+              const hash = JSON.parse(row.key)[0] as string;
+              return removedHashes.has(hash) && !remainingHashes.has(hash);
+            } catch {
+              return false;
+            }
+          })
+          .delete();
         await db.collections.toCollection().modify((c) => {
           c.bookIds = c.bookIds.filter((id) => id !== bookId);
         });

@@ -103,7 +103,10 @@ export const repository = {
   async removeBytes(id: string) {
     const root = await navigator.storage.getDirectory();
     const dir = await root.getDirectoryHandle('books', { create: true });
-    await dir.removeEntry(id).catch(() => {});
+    await dir.removeEntry(id).catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === 'NotFoundError'))
+        throw error;
+    });
   },
   async import(book: Book, chapters: Chapter[], file: File) {
     await this.writeBytes(book.id, file);

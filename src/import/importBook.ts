@@ -42,7 +42,11 @@ export async function importBook(file: File): Promise<Book> {
   const parsed = ['mobi', 'azw3', 'cbz'].includes(ext!)
     ? await foliateMetadata(file)
     : await parse();
-  const existing = await db.books.where('hash').equals(parsed.hash).first();
+  const existing = await db.books
+    .where('hash')
+    .equals(parsed.hash)
+    .filter((b) => b.format === ext)
+    .first();
   if (existing) {
     await repository.writeBytes(existing.id, file);
     if (existing.deletedAt)

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { test, expect, afterEach, vi } from 'vitest';
-import { Database, db } from './repository';
+import { Database, db, repository } from './repository';
 import { library } from './library';
 const book = {
   id: 'b',
@@ -14,6 +14,7 @@ const book = {
   chapterCount: 1,
 };
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(db.tables.map((t) => t.clear()));
   vi.unstubAllGlobals();
 });
@@ -135,4 +136,53 @@ test('bookmark toggles exact anchor and allows separate pages; quote notes survi
   });
   await db.annotations.delete(quote.id);
   expect(await db.annotations.get(quote.id)).toBeUndefined();
+});
+
+test('empty trash removes dependent records and orphan analyses but preserves shared caches', async () => {
+  vi.stubGlobal('localStorage', { removeItem: vi.fn() });
+  vi.spyOn(repository, 'removeBytes').mockResolvedValue();
+  await db.books.bulkPut([book, { ...book, id: 'other' }]);
+  const chapter = {
+    id: 'b:0',
+    bookId: 'b',
+    index: 0,
+    title: '',
+    href: '',
+    paragraphs: ['fixture'],
+    hash: 'shared',
+    wordCount: 1,
+  };
+  await db.chapters.bulkPut([
+    chapter,
+    { ...chapter, id: 'b:1', index: 1, hash: 'orphan' },
+    { ...chapter, id: 'other:0', bookId: 'other' },
+  ]);
+  const shared = JSON.stringify(['shared', 'v', 'p', 'model']);
+  const orphan = JSON.stringify(['orphan', 'v', 'p', 'model']);
+  await db.analyses.bulkPut(
+    [shared, orphan].map((key) => ({
+      key,
+      data: {},
+      source: 'fixture',
+      createdAt: 1,
+    })),
+  );
+  const id = await library.collection('Shelf');
+  await library.membership(id, 'b');
+  await library.quote({
+    bookId: 'b',
+    chapter: 0,
+    start: 0,
+    end: 3,
+    text: 'fix',
+    note: '',
+  });
+  await library.trash('b');
+  await library.purge('b');
+  expect(await db.books.get('b')).toBeUndefined();
+  expect(await db.annotations.count()).toBe(0);
+  expect((await db.collections.get(id))?.bookIds).toEqual([]);
+  expect(await db.analyses.get(orphan)).toBeUndefined();
+  expect(await db.analyses.get(shared)).toBeDefined();
+  expect(await db.books.get('other')).toBeDefined();
 });
