@@ -1,3 +1,5 @@
+import { useDialogHistory } from './dialogHistory';
+import { MusicImport } from './MusicImport';
 import { useEffect, useRef, useState } from 'react';
 import {
   defaultAnalysisSettings,
@@ -39,6 +41,7 @@ const schedulerLabels: Record<keyof SchedulerParams, string> = {
   crossfadeSeconds: 'Плавный переход, с',
 };
 export function Settings({ close }: { close: () => void }) {
+  useDialogHistory(true, close);
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState<AnalysisSettings>(defaultAnalysisSettings);
   const [ready, setReady] = useState(false);
@@ -255,6 +258,7 @@ export function Settings({ close }: { close: () => void }) {
         </fieldset>
         <fieldset>
           <legend>Локальная музыка и окружение</legend>
+          <MusicImport />
           <div className="settings-grid">
             {(
               [

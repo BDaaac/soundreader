@@ -4,7 +4,7 @@ export function AnalysisImport({ bookId }: { bookId: string }) {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <div>
+    <div className="analysis-import">
       <label className="file-button">
         Импорт анализа JSON
         <input

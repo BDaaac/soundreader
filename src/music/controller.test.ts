@@ -6,6 +6,8 @@ import { AudioEngine } from './engine';
 import { MusicController } from './controller';
 const mocks = vi.hoisted(() => ({
   settings: new Map<string, unknown>(),
+  restore: vi.fn(),
+  pick: vi.fn(),
   ambient: [
     { id: 'rain1', ambient: 'rain' },
     { id: 'rain2', ambient: 'rain' },
@@ -33,7 +35,12 @@ vi.mock('../storage/repository', () => ({
   },
 }));
 vi.mock('./library', () => ({
-  musicLibrary: { tracks: mocks.tracks, ambient: mocks.ambient },
+  musicLibrary: {
+    tracks: mocks.tracks,
+    ambient: mocks.ambient,
+    restore: mocks.restore,
+    pick: mocks.pick,
+  },
 }));
 beforeEach(() => mocks.settings.clear());
 function setup(ambient: 'none' | 'rain' = 'none') {
@@ -115,4 +122,20 @@ test('one-shot ambient completion selects another matching file', async () => {
   await vi.waitFor(() => expect(calls()).toHaveLength(2));
   expect(calls()[1][1]).not.toBe(first);
   expect(controller.snapshot.ambient).toBe('rain');
+});
+
+test('connect reports activation failure and treats folder cancellation quietly', async () => {
+  const controller = new MusicController({
+    clearLibrary: vi.fn(),
+  } as unknown as AudioEngine);
+  mocks.restore.mockResolvedValueOnce(false);
+  expect(await controller.connect(true)).toBe(false);
+  expect(controller.snapshot.status).toContain('Не удалось');
+  const previous = controller.snapshot;
+  mocks.pick.mockRejectedValueOnce(new DOMException('cancelled', 'AbortError'));
+  expect(await controller.connect()).toBe(false);
+  expect(controller.snapshot).toBe(previous);
+  mocks.restore.mockResolvedValueOnce(true);
+  expect(await controller.connect(true)).toBe(true);
+  expect(controller.snapshot.library).toBe(true);
 });

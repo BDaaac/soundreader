@@ -1,3 +1,4 @@
+import { openPanel } from './mobile-helpers';
 import { test, expect } from '@playwright/test';
 test('TXT paginates a long paragraph and restores a character offset', async ({
   page,
@@ -21,7 +22,8 @@ test('TXT paginates a long paragraph and restores a character offset', async ({
   await expect(page.getByTestId('position')).toHaveText(saved!);
   await page.getByRole('button', { name: 'Предыдущая страница' }).click();
   await expect(page.getByTestId('position')).toHaveText(initial!);
-  await page.getByLabel('Тема', { exact: true }).selectOption('dark');
+  await openPanel(page, 'Оформление');
+  await page.getByRole('button', { name: 'Ночь', exact: true }).click();
   await expect(page.locator('.reading')).toHaveClass(/theme-dark/);
 });
 test('FB2 opens with two chapters and navigates through foliate', async ({
@@ -38,6 +40,7 @@ test('FB2 opens with two chapters and navigates through foliate', async ({
   await expect(
     page.getByRole('button', { name: 'Следующая страница' }),
   ).toBeEnabled();
+  await openPanel(page, 'Оглавление');
   await page
     .getByRole('navigation')
     .getByRole('button', { name: 'Вторая глава' })

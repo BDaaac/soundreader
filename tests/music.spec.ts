@@ -1,3 +1,4 @@
+import { openPanel } from './mobile-helpers';
 import { test, expect } from '@playwright/test';
 import { fixtureEpub } from './fixture';
 import { neutralAnalysis } from '../src/analysis/schema';
@@ -170,6 +171,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
       return original.call(this, when, offset, duration);
     };
   }, tone());
+  await page.getByRole('button', { name: 'Меню библиотеки' }).click();
   await page.getByRole('button', { name: 'Настройки', exact: true }).click();
   await page.getByLabel('API-ключ Gemini').fill('fixture-key');
   await page.getByLabel('Анализировать главы в фоне').check();
@@ -180,6 +182,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
     mimeType: 'application/epub+zip',
     buffer: fixtureEpub(),
   });
+  await openPanel(page, 'Сцена / Музыка');
   await expect(page.getByText('Gemini', { exact: true })).toBeVisible({
     timeout: 15000,
   });
@@ -200,7 +203,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
           .__audioMetrics.decodes,
     ),
   ).toBe(1);
-  await expect(page.getByText('Окружение: rain')).toBeVisible();
+  await expect(page.getByText('Окружение: Дождь')).toBeVisible();
   const starts = await page.evaluate(
     () => (window as unknown as { __audioStarts: unknown[] }).__audioStarts,
   );
@@ -241,6 +244,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
     'paused',
   );
   await page.reload();
+  await openPanel(page, 'Сцена / Музыка');
   await expect(
     page.getByRole('button', { name: 'Включить звук' }),
   ).toBeEnabled();

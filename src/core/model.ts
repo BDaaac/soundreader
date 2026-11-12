@@ -27,6 +27,8 @@ export interface Position {
   navigation?: boolean;
   cfi?: string;
   page?: number;
+  pages?: number;
+  fraction?: number;
   updatedAt: number;
   wpm: number;
 }

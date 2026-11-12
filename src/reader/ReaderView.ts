@@ -2,7 +2,10 @@ import { pageKey } from './keyboard';
 import type { Book, Chapter, Position } from '../core/model';
 import { normalize, textBlocks } from '../core/text';
 import { repository } from '../storage/repository';
-export type Theme = 'light' | 'dark' | 'sepia';
+export type Theme = 'light' | 'dark' | 'sepia' | 'black';
+import type { ReadingPreferences } from '../ui/preferences';
+import { readerFontCSS } from './fonts';
+import { bindReadingGestures } from './gestures';
 export interface ReaderView {
   open(
     host: HTMLElement,
@@ -14,7 +17,7 @@ export interface ReaderView {
   next(): Promise<void>;
   prev(): Promise<void>;
   goTo(chapter: number): Promise<void>;
-  style(fontSize: number, theme: Theme): void;
+  style(fontSize: number, theme: Theme, prefs?: ReadingPreferences): void;
   destroy(): void;
 }
 interface FoliateBook {
@@ -31,14 +34,26 @@ interface FoliateElement extends HTMLElement {
   prev(): Promise<void>;
   goTo(target: number): Promise<void>;
   close(): void;
-  renderer: HTMLElement & { setStyles(css: string): void };
+  renderer: HTMLElement & {
+    setStyles(css: string): void;
+    page: number;
+    pages: number;
+  };
 }
 const colors: Record<Theme, [string, string]> = {
-  light: ['#ffffff', '#26364a'],
-  dark: ['#202b3a', '#e0e6ef'],
-  sepia: ['#f2e8d4', '#44382b'],
+  light: ['#f8f9fc', '#202839'],
+  dark: ['#192131', '#e5e9f2'],
+  sepia: ['#f3e8d3', '#403527'],
+  black: ['#000000', '#eeeeee'],
 };
 export class FoliateReader implements ReaderView {
+  private lastStyle = '';
+  private motion = matchMedia('(prefers-reduced-motion: reduce)');
+  private updateMotion = () =>
+    this.view?.renderer.toggleAttribute('animated', !this.motion.matches);
+  constructor() {
+    this.motion.addEventListener('change', this.updateMotion);
+  }
   private jumping = false;
   private view?: FoliateElement;
   private urls: string[] = [];
@@ -95,7 +110,7 @@ export class FoliateReader implements ReaderView {
         meta.setAttribute('http-equiv', 'Content-Security-Policy');
         meta.setAttribute(
           'content',
-          "default-src 'none'; img-src blob: data:; style-src 'unsafe-inline' blob:; font-src blob: data:; script-src 'none'; connect-src 'none'; form-action 'none'",
+          "default-src 'none'; img-src blob: data:; style-src 'unsafe-inline' blob:; font-src 'self' blob: data:; script-src 'none'; connect-src 'none'; form-action 'none'",
         );
         doc.head.prepend(meta);
         safeUrl = URL.createObjectURL(
@@ -119,6 +134,7 @@ export class FoliateReader implements ReaderView {
     view.addEventListener('external-link', (e) => e.preventDefault());
     view.addEventListener('load', (event) => {
       const { doc } = (event as CustomEvent<{ doc: Document }>).detail;
+      bindReadingGestures(doc, host);
       doc.addEventListener('keydown', (key) => {
         const direction = pageKey(key);
         if (direction) {
@@ -134,6 +150,8 @@ export class FoliateReader implements ReaderView {
         e as CustomEvent<{
           cfi: string;
           section: { current: number };
+          location?: { current: number; total: number };
+          fraction?: number;
           range: Range;
         }>
       ).detail;
@@ -177,6 +195,9 @@ export class FoliateReader implements ReaderView {
         offset,
         navigation: this.jumping,
         cfi: detail.cfi,
+        page: Math.max(0, view.renderer.page - 1),
+        pages: Math.max(1, view.renderer.pages - 2),
+        fraction: detail.fraction,
         updatedAt: Date.now(),
         wpm: position?.wpm ?? 250,
       });
@@ -184,7 +205,7 @@ export class FoliateReader implements ReaderView {
     await view.open(parsed);
     view.renderer.setAttribute('max-column-count', '1');
     view.renderer.setAttribute('max-inline-size', '720px');
-    view.renderer.setAttribute('margin', '36px');
+    view.renderer.setAttribute('margin', '24px');
     await view.init(
       position?.cfi ? { lastLocation: position.cfi } : { showTextStart: true },
     );
@@ -211,14 +232,29 @@ export class FoliateReader implements ReaderView {
       }
     });
   }
-  style(fontSize: number, theme: Theme) {
+  style(fontSize: number, theme: Theme, prefs?: ReadingPreferences) {
+    const signature = JSON.stringify([fontSize, theme, prefs]);
+    if (signature === this.lastStyle) return;
+    this.lastStyle = signature;
     const [bg, fg] = colors[theme];
+    this.view?.renderer.setAttribute('margin', `${prefs?.margin ?? 24}px`);
+    const width = this.view?.clientWidth ?? 412;
+    const gutter = (prefs?.margin ?? 24) * 2;
+    this.view?.renderer.setAttribute(
+      'gap',
+      `${(gutter / (width + gutter)) * 100}%`,
+    );
+    this.view?.renderer.toggleAttribute(
+      'animated',
+      !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    );
     this.view?.renderer.setStyles(
-      `html,body{background:${bg}!important;color:${fg}!important}body{font-family:Georgia,serif!important;font-size:${fontSize}px!important;line-height:1.7!important}p{text-align:left!important}a{color:inherit!important}`,
+      `${readerFontCSS}html,body{background:${bg}!important;color:${fg}!important}body{font-family:"${prefs?.family ?? 'PT Serif'}",serif!important;font-size:${fontSize}px!important;line-height:${prefs?.lineHeight ?? 1.7}!important}p{text-align:${prefs?.align ?? 'left'}!important}a{color:inherit!important}`,
     );
   }
   destroy() {
     this.disposed = true;
+    this.motion.removeEventListener('change', this.updateMotion);
     this.view?.close();
     this.view?.remove();
     this.urls.forEach(URL.revokeObjectURL);
