@@ -89,6 +89,7 @@ const portableSetting = (key: string) =>
   ![
     'musicRoot',
     'musicImported',
+    'ostRoot',
     'lastBook',
     'pendingShare',
     'analysisStatus',
