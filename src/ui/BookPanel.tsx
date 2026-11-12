@@ -19,7 +19,10 @@ export function BookPanel({
   const bookId = chapters[0]?.bookId ?? '';
   const annotations =
     useLiveQuery(
-      () => db.annotations.where('bookId').equals(bookId).sortBy('createdAt'),
+      async () =>
+        (await db.annotations.where('bookId').equals(bookId).toArray()).sort(
+          (a, b) => a.chapter - b.chapter || a.start - b.start,
+        ),
       [bookId],
     ) ?? [];
   const [tab, setTab] = useState('contents');
@@ -31,7 +34,25 @@ export function BookPanel({
   };
   return (
     <div className="book-panel">
-      <div className="book-panel-tabs" role="tablist" aria-label="Панель книги">
+      <div
+        className="book-panel-tabs"
+        role="tablist"
+        aria-label="Панель книги"
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            const tabs = ['contents', 'bookmark', 'quote'];
+            const next =
+              tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : 2)) % 3];
+            setTab(next);
+            (
+              e.currentTarget.querySelectorAll('button')[
+                tabs.indexOf(next)
+              ] as HTMLButtonElement
+            ).focus();
+          }
+        }}
+      >
         {[
           ['contents', 'Содержание'],
           ['bookmark', 'Закладки'],
@@ -40,6 +61,7 @@ export function BookPanel({
           <button
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
             aria-controls="book-panel-content"
             key={id}
             onClick={() => setTab(id)}
@@ -80,10 +102,18 @@ export function BookPanel({
                 <article className="annotation-card" key={a.id}>
                   <button className="annotation-jump" onClick={() => go(a)}>
                     {a.kind === 'quote' ? <q>{a.text}</q> : a.text}
-                    <small>{chapters[a.chapter]?.title}</small>
+                    <small>
+                      {chapters[a.chapter]?.title}{' '}
+                      {a.position?.fraction !== undefined
+                        ? ` · ${Math.round(a.position.fraction * 100)}%`
+                        : ''}
+                    </small>
                   </button>
                   {a.note && editing !== a.id && (
-                    <p className="annotation-note">{a.note}</p>
+                    <p className="annotation-note">
+                      <small>Заметка</small>
+                      {a.note}
+                    </p>
                   )}
                   {editing === a.id && (
                     <form
@@ -127,7 +157,16 @@ export function BookPanel({
                           ? 'Удалить цитату'
                           : 'Удалить закладку'
                       }
-                      onClick={() => run(() => db.annotations.delete(a.id))}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            a.kind === 'quote'
+                              ? 'Удалить цитату и её заметку?'
+                              : 'Удалить закладку?',
+                          )
+                        )
+                          run(() => db.annotations.delete(a.id));
+                      }}
                     >
                       <Trash2 size={18} aria-hidden="true" />
                     </button>

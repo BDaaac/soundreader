@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { Sheet } from './Sheet';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Book } from '../core/model';
 import { db, repository } from '../storage/repository';
@@ -17,9 +19,11 @@ import type { Analysis } from '../analysis/schema';
 export function AnalysisStatus({
   book,
   onImported,
+  children,
 }: {
   book?: Book;
   onImported: () => void;
+  children?: ReactNode;
 }) {
   const books =
     useLiveQuery(() => db.books.filter((b) => !b.deletedAt).toArray()) ?? [];
@@ -63,6 +67,7 @@ export function AnalysisStatus({
     ) ?? [];
   const [status, setStatus] = useState('');
   const [analytics, setAnalytics] = useState(false);
+  const [picker, setPicker] = useState(false);
   const selectedBook = books.find((b) => b.id === bookId);
   const analyses = rows
     .filter((r) => r?.source === 'gemini')
@@ -93,19 +98,31 @@ export function AnalysisStatus({
   const day = usage.filter((u) => u.at > Date.now() - 86400000);
   return (
     <div className="analysis-status">
-      <label>
-        Книга для анализа
-        <select
-          value={bookId ?? ''}
-          onChange={(e) => setChosen(e.target.value)}
-        >
+      <button
+        className="settings-row"
+        onClick={() => setPicker(true)}
+        aria-label="Книга для анализа"
+      >
+        <span>{selectedBook?.title ?? 'Нет книг'}</span>
+        <ChevronRight aria-hidden="true" />
+      </button>
+      {picker && (
+        <Sheet title="Книга для анализа" close={() => setPicker(false)}>
           {books.map((b) => (
-            <option key={b.id} value={b.id}>
+            <button
+              className="settings-row"
+              key={b.id}
+              aria-pressed={bookId === b.id}
+              onClick={() => {
+                setChosen(b.id);
+                setPicker(false);
+              }}
+            >
               {b.title}
-            </option>
+            </button>
           ))}
-        </select>
-      </label>
+        </Sheet>
+      )}
       <p>
         Готово {rows.filter(Boolean).length} из {chapters.length} · Ошибки:{' '}
         {jobs.filter((j) => j.status === 'blocked').length}
@@ -122,45 +139,55 @@ export function AnalysisStatus({
         {day.reduce((sum, u) => sum + u.tokens, 0).toLocaleString('ru')}{' '}
         зарезервированных токенов. Лимит: {settings.rpd} запросов.
       </p>
-      {bookId && <AnalysisImport bookId={bookId} onImported={onImported} />}
-      <div className="menu-actions">
+      {children}
+      <h3>Действия</h3>
+      <p className="hint">Переанализировать</p>
+      <div className="secondary-actions">
         <button
           type="button"
           disabled={!chapters.length}
+          aria-label="Переанализировать главу"
           onClick={() => void run(false)}
         >
-          Переанализировать главу
+          Главу
         </button>
         <button
           type="button"
           disabled={!chapters.length}
+          aria-label="Переанализировать книгу"
           onClick={() => void run(true)}
         >
-          Переанализировать книгу
+          Книгу
         </button>
-        <button
-          type="button"
-          disabled={!jobs.some((j) => j.status === 'blocked')}
-          onClick={() => {
-            void db.queue
-              .where('bookId')
-              .equals(bookId!)
-              .filter((j) => j.status === 'blocked')
-              .modify({ status: 'pending', attempts: 0, due: 0 })
-              .then(() => setStatus('Повтор добавлен в очередь.'))
-              .catch(() => setStatus('Не удалось повторить анализ.'));
-          }}
-        >
-          Повторить ошибки
-        </button>
+        {jobs.some((j) => j.status === 'blocked') && (
+          <button
+            type="button"
+            disabled={!jobs.some((j) => j.status === 'blocked')}
+            onClick={() => {
+              void db.queue
+                .where('bookId')
+                .equals(bookId!)
+                .filter((j) => j.status === 'blocked')
+                .modify({ status: 'pending', attempts: 0, due: 0 })
+                .then(() => setStatus('Повтор добавлен в очередь.'))
+                .catch(() => setStatus('Не удалось повторить анализ.'));
+            }}
+          >
+            Повторить ошибки (
+            {jobs.filter((j) => j.status === 'blocked').length})
+          </button>
+        )}
       </div>
       {status && <p role="status">{status}</p>}
+      {bookId && <AnalysisImport bookId={bookId} onImported={onImported} />}
       <button
+        className="settings-row"
         type="button"
         disabled={!selectedBook}
         onClick={() => setAnalytics(true)}
       >
-        Аналитика и палитра
+        <span>Аналитика и палитра</span>
+        <ChevronRight aria-hidden="true" />
       </button>
       {analytics && selectedBook && (
         <BookAnalytics

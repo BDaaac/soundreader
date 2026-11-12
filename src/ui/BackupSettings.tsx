@@ -8,10 +8,12 @@ export function BackupSettings() {
     <section>
       <h3>Резервная копия</h3>
       <p className="hint">
-        Метаданные, текст глав, места чтения, цитаты, закладки, коллекции,
+        Метаданные, текст TXT, места чтения, цитаты, закладки, коллекции,
         анализы и настройки в одном JSON. Исходные книги и музыка не включаются:
         сохраните их отдельно и добавьте заново на новом устройстве. TXT можно
-        читать из сохранённого текста.
+        читать из сохранённого текста. Текст остальных форматов
+        восстанавливается при повторном импорте книги. Максимум копии — 100 МБ,
+        одинаково для экспорта и восстановления.
       </p>
       <label className="check">
         <input
@@ -28,6 +30,13 @@ export function BackupSettings() {
           setBusy(true);
           void exportBackup(key)
             .then((json) => {
+              const size = new Blob([json]).size;
+              if (
+                !window.confirm(
+                  `Сохранить резервную копию (${(size / 1024 / 1024).toFixed(1)} МБ)? Исходные файлы книг, кроме текста TXT, нужно сохранить отдельно.`,
+                )
+              )
+                return;
               const url = URL.createObjectURL(
                 new Blob([json], { type: 'application/json' }),
               );
@@ -38,7 +47,11 @@ export function BackupSettings() {
               setTimeout(() => URL.revokeObjectURL(url), 1000);
               setStatus('Резервная копия создана.');
             })
-            .catch(() => setStatus('Не удалось создать копию.'))
+            .catch((e) =>
+              setStatus(
+                e instanceof Error ? e.message : 'Не удалось создать копию.',
+              ),
+            )
             .finally(() => setBusy(false));
         }}
       >

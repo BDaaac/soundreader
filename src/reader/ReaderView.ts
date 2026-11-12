@@ -8,7 +8,7 @@ import {
   speechHighlight,
 } from './annotations';
 import { normalize, textBlocks } from '../core/text';
-import { repository } from '../storage/repository';
+import { db, repository } from '../storage/repository';
 export type Theme = 'light' | 'dark' | 'sepia' | 'black';
 import type { ReadingPreferences } from '../ui/preferences';
 import { readerFontCSS } from './fonts';
@@ -24,6 +24,8 @@ export interface ReaderView {
   next(): Promise<void>;
   prev(): Promise<void>;
   goTo(chapter: number): Promise<void>;
+  goToFraction(fraction: number): Promise<void>;
+  chapterFractions(): number[];
   jumpTo(annotation: Annotation): Promise<void>;
   setAnnotations(annotations: Annotation[]): void;
   clearSelection(): void;
@@ -49,7 +51,10 @@ interface FoliateElement extends HTMLElement {
   next(): Promise<void>;
   prev(): Promise<void>;
   goTo(target: number | string): Promise<void>;
+  goToFraction(fraction: number): Promise<void>;
   getCFI(index: number, range: Range): string;
+  resolveCFI(cfi: string): { index: number; anchor: (doc: Document) => Range };
+  getSectionFractions(): number[];
   close(): void;
   renderer: HTMLElement & {
     setStyles?(css: string): void;
@@ -91,8 +96,34 @@ export class FoliateReader implements ReaderView {
   private unbind = new Map<Document, (() => void)[]>();
   setAnnotations(annotations: Annotation[]) {
     this.annotations = annotations;
-    for (const [doc, index] of this.documents)
+    for (const [doc, index] of this.documents) {
       highlightQuotes(doc.body, annotations, index);
+      for (const a of annotations.filter(
+        (a) =>
+          a.kind === 'bookmark' &&
+          a.chapter === index &&
+          a.cfi &&
+          a.position &&
+          a.position.visibleStart === undefined,
+      )) {
+        try {
+          const range = this.view?.resolveCFI(a.cfi!).anchor(doc);
+          if (range) {
+            const offsets = rangeOffsets(doc.body, range);
+            void db.annotations.update(a.id, {
+              position: {
+                ...a.position!,
+                visibleStart: offsets.start,
+                visibleEnd: offsets.end,
+              },
+              text: range.toString().trim().slice(0, 120) || a.text,
+            });
+          }
+        } catch {
+          /* Keep an older bookmark usable when its CFI cannot be resolved. */
+        }
+      }
+    }
   }
   jumpTo(annotation: Annotation) {
     return this.navigate(() =>
@@ -262,6 +293,13 @@ export class FoliateReader implements ReaderView {
         chapter,
         paragraph,
         offset,
+        visibleStart:
+          range && doc ? rangeOffsets(doc.body, range).start : undefined,
+        visibleEnd:
+          range && doc ? rangeOffsets(doc.body, range).end : undefined,
+        snippet: range?.toString().trim().slice(0, 120),
+        bookPage: detail.location?.current,
+        bookPages: detail.location?.total,
         navigation: this.jumping,
         cfi: detail.cfi,
         page: Number.isFinite(view.renderer.page)
@@ -305,11 +343,21 @@ export class FoliateReader implements ReaderView {
       }
     });
   }
+  goToFraction(fraction: number) {
+    return this.navigate(() => this.view?.goToFraction(fraction));
+  }
+  chapterFractions() {
+    return this.view?.getSectionFractions() ?? [];
+  }
   style(fontSize: number, theme: Theme, prefs?: ReadingPreferences) {
     const signature = JSON.stringify([fontSize, theme, prefs]);
     if (signature === this.lastStyle) return;
     this.lastStyle = signature;
     const [bg, fg] = colors[theme];
+    this.view?.renderer.setAttribute(
+      'max-column-count',
+      prefs?.spread ? '2' : '1',
+    );
     this.view?.renderer.setAttribute('margin', `${prefs?.margin ?? 24}px`);
     this.view?.renderer.setAttribute(
       'flow',
@@ -326,7 +374,7 @@ export class FoliateReader implements ReaderView {
       !matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
     this.view?.renderer.setStyles?.(
-      `${readerFontCSS}${quoteCSS}html,body{background:${bg}!important;color:${fg}!important}body{font-family:"${prefs?.family ?? 'PT Serif'}",serif!important;font-weight:${prefs?.weight ?? 400}!important;font-size:${fontSize}px!important;line-height:${prefs?.lineHeight ?? 1.7}!important}p{text-align:${prefs?.align ?? 'left'}!important;hyphens:${prefs?.hyphenate ? 'auto' : 'none'}!important}a{color:inherit!important}`,
+      `${readerFontCSS}${quoteCSS}html,body{background:${bg}!important;color:${fg}!important}body{margin:0!important;font-family:"${prefs?.family ?? 'PT Serif'}",serif!important;font-weight:${prefs?.weight ?? 400}!important;font-size:${fontSize}px!important;line-height:${prefs?.lineHeight ?? 1.2}!important}p{margin-block:0!important;text-indent:1em;text-align:${prefs?.align ?? 'justify'}!important;hyphens:${prefs?.hyphenate ? 'auto' : 'none'}!important}h1,h2,h3{text-align:center!important;font-size:1.2em!important;line-height:1.2!important;margin-block:1em!important}a{color:inherit!important}`,
     );
   }
   destroy() {

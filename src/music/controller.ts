@@ -1,3 +1,4 @@
+import { cleanupMusicImports } from '../ui/importMusic';
 import type { Scene } from '../analysis/schema';
 import { repository } from '../storage/repository';
 import {
@@ -109,7 +110,6 @@ export class MusicController {
     musicLibrary.destroy();
     await repository.setSetting('musicRoot', undefined);
     await repository.setSetting('musicImported', false);
-    const { cleanupMusicImports } = await import('../ui/importMusic');
     await cleanupMusicImports();
     this.playedScene = undefined;
     this.ambientId = undefined;

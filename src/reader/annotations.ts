@@ -2,7 +2,7 @@ import type { Annotation } from '../core/model';
 export type TextSelection = Pick<
   Annotation,
   'chapter' | 'start' | 'end' | 'text' | 'cfi'
->;
+> & { rect?: { left: number; top: number; bottom: number; right: number } };
 
 export function rangeOffsets(root: HTMLElement, range: Range) {
   const prefix = root.ownerDocument.createRange();
@@ -46,6 +46,19 @@ export function highlightQuotes(
     .filter((r): r is Range => !!r);
   if (win?.Highlight && win.CSS.highlights)
     win.CSS.highlights.set('saved-quotes', new win.Highlight(...ranges));
+  for (const color of ['gold', 'green', 'blue', 'pink']) {
+    const colored = quotes
+      .filter(
+        (a) =>
+          a.kind === 'quote' &&
+          a.chapter === chapter &&
+          (a.color ?? 'gold') === color,
+      )
+      .map((a) => offsetRange(root, a.start, a.end))
+      .filter((r): r is Range => !!r);
+    if (win?.Highlight && win.CSS.highlights)
+      win.CSS.highlights.set(`quote-${color}`, new win.Highlight(...colored));
+  }
   root.dataset.quoteCount = String(ranges.length);
 }
 
@@ -66,6 +79,14 @@ export function bindSelection(
       return;
     const range = selection.getRangeAt(0);
     if (!root.contains(range.commonAncestorContainer)) return;
+    const rect =
+      Array.from(range.getClientRects()).find(
+        (r) =>
+          r.width > 0 &&
+          r.right > 0 &&
+          r.left < (doc.defaultView?.innerWidth ?? innerWidth),
+      ) ?? range.getBoundingClientRect();
+    const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
     host.dispatchEvent(
       new CustomEvent<TextSelection>('reading-selection', {
         detail: {
@@ -73,6 +94,12 @@ export function bindSelection(
           ...rangeOffsets(root, range),
           text: selection.toString(),
           cfi: cfi?.(range),
+          rect: {
+            left: rect.left + (frame?.left ?? 0),
+            right: rect.right + (frame?.left ?? 0),
+            top: rect.top + (frame?.top ?? 0),
+            bottom: rect.bottom + (frame?.top ?? 0),
+          },
         },
       }),
     );
@@ -81,7 +108,7 @@ export function bindSelection(
   return () => doc.removeEventListener('selectionchange', update);
 }
 export const quoteCSS =
-  '::highlight(saved-quotes){background:#d9b84c66;color:inherit}::highlight(read-aloud){background:#91b9ff88;color:inherit}';
+  '::highlight(quote-gold){background:#efc34a99;color:inherit}::highlight(quote-green){background:#68b88e88;color:inherit}::highlight(quote-blue){background:#77aaff88;color:inherit}::highlight(quote-pink){background:#e68fba88;color:inherit}::highlight(read-aloud){background:#91b9ff88;color:inherit}';
 export function speechHighlight(root: HTMLElement, text: string, from: number) {
   if (!text) {
     (

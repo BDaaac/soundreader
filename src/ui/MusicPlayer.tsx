@@ -113,6 +113,9 @@ export function MusicPlayer({
   return (
     <section className="music-player" aria-label="Музыкальный проигрыватель">
       <h3>Звучание книги</h3>
+      {!snapshot.library && (
+        <p className="hint">Добавьте музыку в Настройках › Музыка.</p>
+      )}
       <div className="music-actions">
         <button
           type="button"

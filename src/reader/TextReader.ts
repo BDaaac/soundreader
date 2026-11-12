@@ -1,6 +1,11 @@
 import { readingDefaults } from '../ui/preferences';
 import type { Annotation, Book, Chapter, Position } from '../core/model';
-import { bindSelection, highlightQuotes, speechHighlight } from './annotations';
+import {
+  bindSelection,
+  highlightQuotes,
+  speechHighlight,
+  offsetRange,
+} from './annotations';
 import type { ReaderView, Theme } from './ReaderView';
 const colors: Record<Theme, [string, string]> = {
   light: ['#f8f9fc', '#202839'],
@@ -143,6 +148,8 @@ export class TextReader implements ReaderView {
     }
     for (const text of this.chapters[this.chapter].paragraphs) {
       const p = document.createElement('p');
+      p.style.marginBlock = '0';
+      p.style.textIndent = '1em';
       p.textContent = text;
       flow.append(p);
     }
@@ -238,12 +245,40 @@ export class TextReader implements ReaderView {
     }
     this.paragraph = paragraph;
     this.offset = offset;
+    const visibleStart =
+      this.chapters[this.chapter].paragraphs
+        .slice(0, paragraph)
+        .reduce((n, p) => n + p.length, 0) + offset;
+    let low = visibleStart,
+      high = this.flow.textContent?.length ?? visibleStart;
+    const viewportRect = this.viewport.getBoundingClientRect();
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const rect = offsetRange(
+        this.flow,
+        mid,
+        mid + 1,
+      )?.getBoundingClientRect();
+      const beyond =
+        rect &&
+        (scrolling
+          ? rect.top >= viewportRect.bottom - this.prefs.margin
+          : rect.left >= left + this.stride - 40);
+      if (beyond) high = mid;
+      else low = mid + 1;
+    }
     this.callback?.({
       bookId: this.book.id,
       chapter: this.chapter,
       paragraph,
       navigation: this.jumping,
       offset,
+      visibleStart,
+      visibleEnd: Math.max(visibleStart + 1, low),
+      snippet: this.chapters[this.chapter].paragraphs[paragraph]?.slice(
+        offset,
+        offset + 120,
+      ),
       page: this.page,
       pages: this.pages,
       fraction: (this.chapter + this.page / this.pages) / this.chapters.length,
@@ -276,6 +311,15 @@ export class TextReader implements ReaderView {
     this.offset = 0;
     this.layout();
     this.jumping = false;
+  }
+  async goToFraction(fraction: number) {
+    const target =
+      Math.min(0.999999, Math.max(0, fraction)) * this.chapters.length;
+    await this.goTo(Math.floor(target));
+    this.show(Math.floor((target % 1) * this.pages));
+  }
+  chapterFractions() {
+    return this.chapters.map((_, i) => i / this.chapters.length);
   }
   style(fontSize: number, theme: Theme, prefs = readingDefaults) {
     if (

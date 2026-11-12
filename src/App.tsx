@@ -19,7 +19,7 @@ export function App() {
     useLiveQuery(() => db.books.orderBy('importedAt').reverse().toArray()) ??
     [];
   const [book, setBook] = useState<Book>();
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<string | false>(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [prefs, setPrefs] = useState(readingDefaults);
@@ -168,7 +168,7 @@ export function App() {
           book={book}
           onError={setError}
           home={home}
-          settings={() => setSettings(true)}
+          settings={(section = '') => setSettings(section)}
           prefs={prefs}
           change={change}
         />
@@ -178,11 +178,12 @@ export function App() {
           open={open}
           add={add}
           busy={busy}
-          settings={() => setSettings(true)}
+          settings={() => setSettings('')}
         />
       )}
-      {settings && (
+      {settings !== false && (
         <Settings
+          initialSection={settings}
           close={() => setSettings(false)}
           book={book}
           prefs={prefs}

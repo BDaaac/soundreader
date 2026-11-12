@@ -36,7 +36,7 @@ export function ScenePanel({
 }: {
   chapters: Chapter[];
   position?: Position;
-  settingsLink: () => void;
+  settingsLink: (section?: string) => void;
 }) {
   const settings = useLiveQuery(
     async () =>
@@ -69,10 +69,34 @@ export function ScenePanel({
         (position?.paragraph ?? 0) >= s.start_paragraph &&
         (position?.paragraph ?? 0) <= s.end_paragraph,
     ) ?? shown.scenes[0];
+  if (!analysis)
+    return (
+      <aside className="scene-panel">
+        <div className="scene-empty">
+          <h3>Сцена ещё не проанализирована</h3>
+          <p>
+            Анализ определяет настроение, напряжение и подходящее музыкальное
+            сопровождение.
+          </p>
+          <button className="primary" onClick={() => settingsLink('analysis')}>
+            Настроить анализ
+          </button>
+        </div>
+        <MusicPlayer
+          sceneIndex={0}
+          chapters={chapters}
+          position={position}
+          scene={scene}
+          model={model}
+        />
+        <button className="settings-row" onClick={() => settingsLink('music')}>
+          Настройки музыки и анализа
+        </button>
+      </aside>
+    );
   return (
     <aside className="scene-panel">
       <div className="scene-heading">
-        <h2>Сцена</h2>
         <span>
           {cached?.source === 'gemini'
             ? 'Gemini'
@@ -108,40 +132,44 @@ export function ScenePanel({
         {scene.musical_direction.target_bpm_range.join('–')} уд/мин · без вокала
       </p>
 
-      <h3>Карта главы</h3>
-      <div
-        className="soundtrack-map"
-        role="img"
-        aria-label={shown.scenes
-          .map(
-            (s) =>
-              `${moods[s.affect.primary_mood]}: ${Math.round(s.affect.tension * 100)}%`,
-          )
-          .join('; ')}
-      >
-        {shown.scenes.map((s) => (
+      {shown.scenes.length >= 2 && (
+        <>
+          <h3>Карта главы</h3>
           <div
-            className={s.scene_id === scene.scene_id ? 'active' : ''}
-            key={s.scene_id}
-            style={{ flex: s.end_paragraph - s.start_paragraph + 1 }}
-            title={`${moods[s.affect.primary_mood]} · ${Math.round(s.affect.tension * 100)}%`}
+            className="soundtrack-map"
+            role="img"
+            aria-label={shown.scenes
+              .map(
+                (s) =>
+                  `${moods[s.affect.primary_mood]}: ${Math.round(s.affect.tension * 100)}%`,
+              )
+              .join('; ')}
           >
-            <span
-              style={{ height: `${Math.max(8, s.affect.tension * 100)}%` }}
-            />
+            {shown.scenes.map((s) => (
+              <div
+                className={s.scene_id === scene.scene_id ? 'active' : ''}
+                key={s.scene_id}
+                style={{ flex: s.end_paragraph - s.start_paragraph + 1 }}
+                title={`${moods[s.affect.primary_mood]} · ${Math.round(s.affect.tension * 100)}%`}
+              >
+                <span
+                  style={{ height: `${Math.max(8, s.affect.tension * 100)}%` }}
+                />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <ol className="scene-list">
-        {shown.scenes.map((s) => (
-          <li key={s.scene_id}>
-            {moods[s.affect.primary_mood]}{' '}
-            <span>
-              ¶ {s.start_paragraph + 1}–{s.end_paragraph + 1}
-            </span>
-          </li>
-        ))}
-      </ol>
+          <ol className="scene-list">
+            {shown.scenes.map((s) => (
+              <li key={s.scene_id}>
+                {moods[s.affect.primary_mood]}{' '}
+                <span>
+                  ¶ {s.start_paragraph + 1}–{s.end_paragraph + 1}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
       <MusicPlayer
         sceneIndex={shown.scenes.indexOf(scene)}
         chapters={chapters}
@@ -149,7 +177,9 @@ export function ScenePanel({
         scene={scene}
         model={model}
       />
-      <button onClick={settingsLink}>Настройки музыки и анализа</button>
+      <button onClick={() => settingsLink('music')}>
+        Настройки музыки и анализа
+      </button>
     </aside>
   );
 }

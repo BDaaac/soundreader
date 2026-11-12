@@ -24,6 +24,7 @@ import type { Book } from '../core/model';
 import { db, repository } from '../storage/repository';
 import { library, fileSize } from '../storage/library';
 import { Sheet } from './Sheet';
+import { chapterCount } from './numberLabels';
 import { BookCover } from './BookCover';
 
 const sections = [
@@ -122,7 +123,7 @@ export function Library({
           ...new Set(
             active.map((b) =>
               section === 'authors'
-                ? b.author || 'Автор не указан'
+                ? b.author || 'Неизвестен'
                 : section === 'series'
                   ? b.series || ''
                   : b.format.toUpperCase(),
@@ -137,7 +138,7 @@ export function Library({
             count: active.filter(
               (b) =>
                 (section === 'authors'
-                  ? b.author || 'Автор не указан'
+                  ? b.author || 'Неизвестен'
                   : section === 'series'
                     ? b.series
                     : b.format.toUpperCase()) === name,
@@ -154,7 +155,7 @@ export function Library({
           (section === 'collections'
             ? collections.find((c) => c.id === group)?.bookIds.includes(b.id)
             : (section === 'authors'
-                ? b.author || 'Автор не указан'
+                ? b.author || 'Неизвестен'
                 : section === 'series'
                   ? b.series
                   : b.format.toUpperCase()) === group)),
@@ -238,7 +239,7 @@ export function Library({
         <button
           className="icon-button"
           aria-label="Меню библиотеки"
-          onClick={() => setMenu('app')}
+          onClick={settings}
         >
           <MoreVertical aria-hidden="true" />
         </button>
@@ -255,21 +256,6 @@ export function Library({
           />
         </label>
       )}
-      <div className="library-tabs" role="group" aria-label="Раздел библиотеки">
-        {[
-          ['all', 'Все книги'],
-          ['reading', 'Читаю'],
-          ['done', 'Прочитано'],
-        ].map(([id, title]) => (
-          <button
-            key={id}
-            aria-pressed={section === id}
-            onClick={() => navigate(id)}
-          >
-            {title}
-          </button>
-        ))}
-      </div>
       <div className="library-meta">
         <span>
           {group ? (
@@ -362,14 +348,14 @@ export function Library({
                 <BookCover book={b} />
                 <div className="book-caption">
                   <strong>{b.title}</strong>
-                  <small>{b.author || 'Автор не указан'}</small>
+                  <small>{b.author || 'Неизвестен'}</small>
                   <small>
-                    {b.format.toUpperCase()} · {fileSize(b.fileSize)}
+                    {b.format.toUpperCase()} · {fileSize(b.fileSize)} ·{' '}
+                    {progress(b)}%
                   </small>
                   <span className="book-progress">
                     <span style={{ width: `${progress(b)}%` }} />
                   </span>
-                  <span className="book-percent">{progress(b)}% прочитано</span>
                 </div>
               </button>
               <div className="book-quick-actions">
@@ -384,6 +370,7 @@ export function Library({
                 ) : (
                   <>
                     <button
+                      title="Избранное"
                       aria-label={`Избранное: ${b.title}`}
                       aria-pressed={!!b.favourite}
                       onClick={() =>
@@ -395,6 +382,7 @@ export function Library({
                       <Star aria-hidden="true" />
                     </button>
                     <button
+                      title="Буду читать"
                       aria-label={`Буду читать: ${b.title}`}
                       aria-pressed={!!b.planned}
                       onClick={() =>
@@ -406,6 +394,7 @@ export function Library({
                       <Clock aria-hidden="true" />
                     </button>
                     <button
+                      title="Прочитано"
                       aria-label={`Прочитано: ${b.title}`}
                       aria-pressed={completed.includes(b.id)}
                       onClick={() => toggleDone(b)}
@@ -413,6 +402,10 @@ export function Library({
                       <CheckCheck aria-hidden="true" />
                     </button>
                     <button
+                      title="В коллекцию"
+                      aria-pressed={collections.some((c) =>
+                        c.bookIds.includes(b.id),
+                      )}
                       aria-label={`В коллекцию: ${b.title}`}
                       onClick={() => setCollectBook(b)}
                     >
@@ -421,6 +414,7 @@ export function Library({
                   </>
                 )}
                 <button
+                  title="О книге и действия"
                   aria-label={`Меню книги: ${b.title}`}
                   onClick={() => choose(b)}
                 >
@@ -441,7 +435,9 @@ export function Library({
               ? 'Измените поиск или выберите другой раздел.'
               : 'Добавьте книгу, устройтесь поудобнее. Всё для чтения уже здесь.'}
           </p>
-          <span className="hint">EPUB · FB2 · TXT</span>
+          <span className="hint">
+            EPUB · FB2 · FB2.ZIP · MOBI · AZW3 · CBZ · TXT
+          </span>
           <p className="hint">Книги хранятся на этом устройстве</p>
         </div>
       )}
@@ -555,10 +551,16 @@ export function Library({
               <p>{selected.author || 'Автор не указан'}</p>
               <p className="hint">
                 {selected.format.toUpperCase()} · {fileSize(selected.fileSize)}{' '}
-                · {selected.chapterCount} глав
+                · {chapterCount(selected.chapterCount)}
               </p>
             </div>
           </div>
+          {!selected.deletedAt && (
+            <button className="primary" onClick={() => open(selected)}>
+              Читать
+            </button>
+          )}
+          <h3>О чтении</h3>
           <dl className="book-facts">
             <dt>Прочитано</dt>
             <dd>{progress(selected)}%</dd>
@@ -609,7 +611,6 @@ export function Library({
               </button>
             ) : (
               <>
-                <button onClick={() => open(selected)}>Открыть книгу</button>
                 <button
                   onClick={() => {
                     toggleDone(selected);
@@ -642,9 +643,12 @@ export function Library({
                     </button>
                   </>
                 ) : (
-                  <button onClick={() => setConfirm(true)}>
+                  <button
+                    className="danger quiet"
+                    onClick={() => setConfirm(true)}
+                  >
                     <Trash2 size={18} aria-hidden="true" />
-                    Удалить…
+                    Удалить книгу
                   </button>
                 )}
               </>
