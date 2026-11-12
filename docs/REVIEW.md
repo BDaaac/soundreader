@@ -657,3 +657,17 @@ No Blockers, Majors or Minors.
 - All 7 checks pass. The free-tier budget now holds under a provider outage: 7 requests per outage hour, as before round 3.
 
 **Counts:** S1, S2 and S3 fixed; S4 deferral accepted. Regression sweep clean. New issues: **0 Blocker, 0 Major, 0 Minor, 2 Nit**.
+
+## Post-merge live validation and nit resolution (2026-11-11)
+
+| Finding          | Status                                                   | Evidence                                                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S5               | Fixed                                                    | After an outage and success, the next outage waits 30 seconds, not the old escalated delay; the regression fails when the success reset is removed.                                                                                                                           |
+| S6               | Fixed                                                    | queue.ts is UTF-8 without a BOM.                                                                                                                                                                                                                                              |
+| Original Minor 2 | Provider acceptance verified; local correctness retained | A real nested-schema constraint-state error was reproduced and fixed by removing wire range/length bounds; successful HTTP 200 results on 3.5 Flash and Flash-Lite, strict local Zod checks retained. See the full live request ledger and limitations in ANALYSIS_BUDGET.md. |
+
+The full-packet live replay exposed model output errors; the final prompt was strengthened but could not be live-replayed under the ten-request cap. No claim of reliable live default-model analysis is made.
+
+### Final checks for live-validation follow-up
+
+All seven commands pass: lint, typecheck, test (**91 tests / 12 files**), build, test:e2e (**6/6**), test:e2e:prod (**1/1**), format:check. The production output was scanned against the actual local key without printing it: no match. The key remains ignored and untracked; the throw-away runner was deleted. MUSIC_CONTRACT.md is byte-identical to the music-library worktree at handoff.

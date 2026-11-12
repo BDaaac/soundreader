@@ -25,6 +25,7 @@ type Voice = {
 type Bus = 'bgm' | 'ambient';
 export class AudioEngine {
   onBgmEnded?: () => void;
+  onAmbientEnded?: () => void;
   private context?: AudioContext;
   private master?: GainNode;
   private buses?: Record<Bus, GainNode>;
@@ -168,9 +169,9 @@ export class AudioEngine {
         } else
           media.onended = () => {
             cleanup();
-            if (bus === 'bgm' && this.current[bus] === voice) {
+            if (this.current[bus] === voice) {
               delete this.current[bus];
-              this.onBgmEnded?.();
+              (bus === 'bgm' ? this.onBgmEnded : this.onAmbientEnded)?.();
             }
           };
         this.all.add(voice);
@@ -226,9 +227,10 @@ export class AudioEngine {
     const count = 128;
     const fadeIn = new Float32Array(count),
       fadeOut = new Float32Array(count);
-    const normalization = track
-      ? Math.min(2, relativeGain(-21 - track.loudness_lufs))
-      : 1;
+    const normalization =
+      track && bus === 'bgm'
+        ? Math.min(2, relativeGain(-21 - track.loudness_lufs))
+        : 1;
     const oldLevel = old?.gain.gain.value ?? 0;
     for (let i = 0; i < count; i++) {
       fadeIn[i] = Math.sin(((i / (count - 1)) * Math.PI) / 2) * normalization;

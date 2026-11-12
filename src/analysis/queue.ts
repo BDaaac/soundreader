@@ -1,4 +1,5 @@
-﻿import { db, repository, type Database } from '../storage/repository';
+import { db, repository, type Database } from '../storage/repository';
+import { rollingContext, groundedReference } from './prompt';
 import { hash } from '../core/text';
 import type { Chapter } from '../core/model';
 import {
@@ -23,14 +24,14 @@ export interface AnalysisSettings {
 }
 export const defaultAnalysisSettings: AnalysisSettings = {
   apiKey: '',
-  model: 'gemini-3.8-flash',
-  bulkModel: '',
+  model: 'gemini-3.5-flash-lite',
+  bulkModel: 'gemini-3.5-flash-lite',
   batchTokens: 100000,
   enabled: false,
   consent: false,
   rpm: 5,
   tpm: 250000,
-  rpd: 20,
+  rpd: 500,
 };
 export const analysisModel = (s: AnalysisSettings) => s.bulkModel || s.model;
 export const priority = (chapter: number, current: number) =>
@@ -259,9 +260,33 @@ export class AnalysisQueue {
         key: 'analysisStatus',
         value: 'Анализируем главу…',
       });
+      const priorChapters = (
+        await this.database.chapters
+          .where('bookId')
+          .equals(chapter.bookId)
+          .toArray()
+      )
+        .filter((c) => c.index < chapter.index)
+        .sort((a, b) => a.index - b.index);
+      const prior = await this.database.analyses.bulkGet(
+        priorChapters.map((c) => cacheKey(c.hash, settings.model)),
+      );
+      const context = rollingContext(
+        prior
+          .map((r, i) =>
+            r?.source === 'gemini'
+              ? groundedReference(
+                  r.data as Analysis,
+                  priorChapters[i].paragraphs,
+                )
+              : undefined,
+          )
+          .filter((a): a is Analysis => Boolean(a)),
+      );
       const inputs = batch.map(({ chapter }) => ({
         chapter,
         book: { language: 'ru' },
+        context,
       }));
       const results = analyzer.analyzeBatch
         ? await analyzer.analyzeBatch(inputs, signal)

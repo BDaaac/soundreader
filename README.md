@@ -40,3 +40,15 @@ npm run format:check
 PWA устанавливается из меню браузера после `npm run build` / `npm run preview` или размещения `dist/` на HTTPS-сервере. Обновления активируются при следующем запуске, не прерывая чтение.
 
 Подробности: [архитектура](docs/ARCHITECTURE.md), [передача проекта](docs/HANDOFF.md), [отчёт о skills](docs/SKILLS_REPORT.md).
+
+## Анализ EPUB без браузера
+
+```sh
+npm run analyze:book -- --book "C:/path/book.epub" --from 1 --to 200 --out "C:/path/output/passivki" --budget 150 --packet-size 3
+```
+
+Ключ берётся из игнорируемого `.env.local` (`VITE_GEMINI_API_KEY`). Повтор той же команды продолжает сохранённый запуск; лимит запросов не сбрасывается. Модель по умолчанию и для пакетного анализа — `gemini-3.5-flash-lite`. Настроенные 500 запросов/день — оценка пользователя, не подтверждённая квота ключа; доступны флаги `--rpm`, `--rpd`, `--tpm`. Для повторного анализа отдельных разделов добавьте `--sections 13,55 --reanalyze`: остальные результаты сохранятся.
+
+В панели сцен открытой книги выберите «Импорт анализа JSON» и файл `analysis-001-200.json`. Проверяются хеш книги, разделы и схема; автоматический анализ выключается, результаты доступны без новых запросов. Подробности, измерения и ограничения: [PROMPT_DESIGN](docs/PROMPT_DESIGN.md) и [ANALYSIS_BUDGET](docs/ANALYSIS_BUDGET.md).
+
+For factual editorial corrections, `--review-notes notes.json --reanalyze --sections 30,46` accepts a JSON object mapping section numbers to short review observations. Notes are sent separately from the source and recorded in the request ledger; corrected-sample quality is not an unbiased accuracy estimate for untouched sections.

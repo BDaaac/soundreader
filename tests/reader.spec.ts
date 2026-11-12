@@ -62,10 +62,11 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
       store: boolean;
     };
     expect(request.store).toBe(false);
-    const sections = [
-      ...request.input.matchAll(/SECTION (\d+)\nParagraphs: (\d+)/g),
-    ].map((match) => {
-      const count = Number(match[2]);
+    const input = JSON.parse(request.input) as {
+      sections: { section: number; paragraphCount: number }[];
+    };
+    const sections = input.sections.map((item) => {
+      const count = item.paragraphCount;
       const a = neutralAnalysis({
         hash: 'provider-does-not-echo-hash',
         paragraphs: Array(count).fill('fixture'),
@@ -74,7 +75,7 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
       a.scenes[0].affect.primary_mood = 'mysterious';
       a.scenes[0].affect.tension = 0.65;
       a.scenes[0].narrative_context.setting_archetype = 'Тихий город';
-      return { section: Number(match[1]), analysis: a };
+      return { section: item.section, analysis: a };
     });
     const response =
       sections.length === 1 ? sections[0].analysis : { sections };
@@ -168,4 +169,51 @@ test('R3: failed section remains visible after reload and the UI retry resets it
   await page.getByRole('button', { name: 'Проанализировать заново' }).click();
   await expect.poll(readStatus).toBe('pending');
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('analysis archive imports without provider requests and survives reload', async ({
+  page,
+}) => {
+  const { parseBook } = await import('../src/import/parser');
+  const bytes = fixtureEpub();
+  const parsed = await parseBook(new Uint8Array(bytes), 'epub', 'fixture.epub');
+  const archive = {
+    format: 'soundreader-analysis',
+    version: 1,
+    bookHash: parsed.hash,
+    model: 'gemini-3.5-flash-lite',
+    promptVersion: 'archive-test',
+    from: 1,
+    to: parsed.chapters.length,
+    sections: parsed.chapters.map((c) => {
+      const analysis = neutralAnalysis(c as Chapter);
+      analysis.scenes[0].affect.primary_mood = 'mysterious';
+      return { section: c.index + 1, chapterHash: c.hash, analysis };
+    }),
+  };
+  let requests = 0;
+  await page.route('**/interactions', async (route) => {
+    requests++;
+    await route.abort();
+  });
+  await page.goto('/');
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'fixture.epub',
+    mimeType: 'application/epub+zip',
+    buffer: bytes,
+  });
+  await page.getByLabel('Импорт анализа JSON').setInputFiles({
+    name: 'analysis.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(archive)),
+  });
+  await expect(
+    page.getByText('Импортировано 2 разделов. Автоанализ выключен.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByTestId('scene-mood')).toHaveText('Тайна');
+  await page.reload();
+  await expect(page.getByTestId('scene-mood')).toHaveText('Тайна');
+  expect(requests).toBe(0);
 });
