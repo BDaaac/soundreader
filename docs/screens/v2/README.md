@@ -1,8 +1,6 @@
-# UI v2 screenshot index
+# UI v2 current screenshot index
 
-Generated fixture book only. Pixel 7 emulation (412 x 839 CSS px), desktop (1440 x 1000), Day and Night. Captured with Playwright using `CAPTURE_V2=1`; no ReadEra artwork or real book content is committed.
-
-25 states x 2 viewports x 2 themes = 100 screenshots. Native selection handles are browser managed and are not represented in headless captures.
+Refreshed after review remediation and the four user phone references. Generated fixture content only. Pixel 7 (412 x 839 CSS px) and desktop (1440 x 1000), Day and Night. Capture: `CAPTURE_V2=1 npm run test:e2e`.
 
 | State                   | Pixel 7 Day                                              | Pixel 7 Night                                          | Desktop Day                                                | Desktop Night                                            |
 | ----------------------- | -------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------- |
@@ -21,6 +19,7 @@ Generated fixture book only. Pixel 7 emulation (412 x 839 CSS px), desktop (1440
 | reader-bookmark         | [pixel7 light](pixel7/light-reader-bookmark.png)         | [pixel7 dark](pixel7/dark-reader-bookmark.png)         | [desktop light](desktop/light-reader-bookmark.png)         | [desktop dark](desktop/dark-reader-bookmark.png)         |
 | reader-chrome           | [pixel7 light](pixel7/light-reader-chrome.png)           | [pixel7 dark](pixel7/dark-reader-chrome.png)           | [desktop light](desktop/light-reader-chrome.png)           | [desktop dark](desktop/dark-reader-chrome.png)           |
 | reader-highlight        | [pixel7 light](pixel7/light-reader-highlight.png)        | [pixel7 dark](pixel7/dark-reader-highlight.png)        | [desktop light](desktop/light-reader-highlight.png)        | [desktop dark](desktop/dark-reader-highlight.png)        |
+| reading                 | [pixel7 light](pixel7/light-reading.png)                 | [pixel7 dark](pixel7/dark-reading.png)                 | [desktop light](desktop/light-reading.png)                 | [desktop dark](desktop/dark-reading.png)                 |
 | reading-settings        | [pixel7 light](pixel7/light-reading-settings.png)        | [pixel7 dark](pixel7/dark-reading-settings.png)        | [desktop light](desktop/light-reading-settings.png)        | [desktop dark](desktop/dark-reading-settings.png)        |
 | reading-settings-bottom | [pixel7 light](pixel7/light-reading-settings-bottom.png) | [pixel7 dark](pixel7/dark-reading-settings-bottom.png) | [desktop light](desktop/light-reading-settings-bottom.png) | [desktop dark](desktop/dark-reading-settings-bottom.png) |
 | scene                   | [pixel7 light](pixel7/light-scene.png)                   | [pixel7 dark](pixel7/dark-scene.png)                   | [desktop light](desktop/light-scene.png)                   | [desktop dark](desktop/dark-scene.png)                   |
@@ -28,6 +27,17 @@ Generated fixture book only. Pixel 7 emulation (412 x 839 CSS px), desktop (1440
 | settings                | [pixel7 light](pixel7/light-settings.png)                | [pixel7 dark](pixel7/dark-settings.png)                | [desktop light](desktop/light-settings.png)                | [desktop dark](desktop/dark-settings.png)                |
 | settings-account        | [pixel7 light](pixel7/light-settings-account.png)        | [pixel7 dark](pixel7/dark-settings-account.png)        | [desktop light](desktop/light-settings-account.png)        | [desktop dark](desktop/dark-settings-account.png)        |
 | settings-analysis       | [pixel7 light](pixel7/light-settings-analysis.png)       | [pixel7 dark](pixel7/dark-settings-analysis.png)       | [desktop light](desktop/light-settings-analysis.png)       | [desktop dark](desktop/dark-settings-analysis.png)       |
+| settings-appearance     | [pixel7 light](pixel7/light-settings-appearance.png)     | [pixel7 dark](pixel7/dark-settings-appearance.png)     | [desktop light](desktop/light-settings-appearance.png)     | [desktop dark](desktop/dark-settings-appearance.png)     |
 | settings-music          | [pixel7 light](pixel7/light-settings-music.png)          | [pixel7 dark](pixel7/dark-settings-music.png)          | [desktop light](desktop/light-settings-music.png)          | [desktop dark](desktop/dark-settings-music.png)          |
+| settings-reading        | [pixel7 light](pixel7/light-settings-reading.png)        | [pixel7 dark](pixel7/dark-settings-reading.png)        | [desktop light](desktop/light-settings-reading.png)        | [desktop dark](desktop/dark-settings-reading.png)        |
 | settings-storage        | [pixel7 light](pixel7/light-settings-storage.png)        | [pixel7 dark](pixel7/dark-settings-storage.png)        | [desktop light](desktop/light-settings-storage.png)        | [desktop dark](desktop/dark-settings-storage.png)        |
 | trash                   | [pixel7 light](pixel7/light-trash.png)                   | [pixel7 dark](pixel7/dark-trash.png)                   | [desktop light](desktop/light-trash.png)                   | [desktop dark](desktop/dark-trash.png)                   |
+
+Additional target captures:
+
+- [target-sepia-chrome](pixel7/target-sepia-chrome.png)
+- [target-sepia-popover](pixel7/target-sepia-popover.png)
+- [target-sepia-reading](pixel7/target-sepia-reading.png)
+- [target-speech-bar](pixel7/target-speech-bar.png)
+
+Total: 116 fixture screenshots. Native Android selection handles/OS menus are not captured; speech controls use a mocked device voice. Local reference contact sheets are deliberately untracked.

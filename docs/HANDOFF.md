@@ -1,5 +1,17 @@
 # SoundReader handoff
 
+## UI v2 review remediation + phone references (2026-11-12)
+
+Addressed both Blockers and all ten Majors from `REVIEW-ui-v2.md`, and applied the four user-supplied phone layouts. Settings now uses autosaving subpages; speech has a persistent control bar and continues across chapters; reading is chrome-free with a compact gear popover; the library uses stateful cards and first-page previews. Quotes have floating actions and saved colours, bookmarks use visible-range anchors/snippets, and derived ebook text no longer inflates backups.
+
+Implementation commits: `dc52877` (portable backups/anchors), `e11d19e` (review fixes and phone layout), `5ff3e9a` (autosave/speech/reflow regression coverage), `9c56e5d` (compact popover), plus the documentation/evidence commit containing this handoff.
+
+The full fixed/deferred table and four-screen matches/differences are in [REMEDIATION_UI_V2.md](REMEDIATION_UI_V2.md). Deferred work is explicit: completed-books storage migration, a full decorative-colour token rewrite and bundle splitting. Native hardware brightness, orientation support, physical Android selection-menu coexistence and virtual whole-book page counts are described as browser limitations, not represented as verified native features. Backup export and restore share a 100MB bound; TXT text remains included, while other formats need source-file reimport on a new device.
+
+All seven checks pass: lint, typecheck, **117 unit tests / 18 files**, build, **37 development e2e passed / 12 optional old captures skipped**, **2 production offline/share tests**, and format check. Browser suites ran with one worker under the coordinator's shared E2E lock. An earlier resource-starved run timed out; after host recovery, the complete development run passed in 3.3 minutes without increasing timeouts. The touch-target check was corrected to exclude hidden controls.
+
+The [116 refreshed screenshots](screens/v2/README.md) contain generated fixtures only: 28 states at Pixel 7 and desktop 1440 in Day/Night, plus three Sepia phone targets and the running speech bar. Four theme/viewport contact sheets and the four supplied-reference comparison were inspected locally; user-reference images/contact sheets remain ignored in `.local/`. The previous historical entries below describe the superseded UI and earlier counts. The coordinator's LAN server was not stopped or modified. No merge, rebase, push or live Gemini requests.
+
 ## UI v2 — latest handoff (2026-11-12)
 
 Implemented the ReadEra-style library and reader patterns while retaining SoundReader identity, and moved Gemini/music configuration into full-screen Settings. Dexie v2 preserves existing books, positions and analyses while adding collections, trash and anchored annotations. Daily-reading additions include format adapters, PWA intake, device speech with sentence highlights/ducking, portable JSON backup and reading statistics. No cloud-owned files were modified; Account/sync is reserved for that branch.

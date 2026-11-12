@@ -1,5 +1,11 @@
 # Mobile reader v2
 
+## Review and phone-reference revision
+
+The current design supersedes the original chrome and Settings layout below. Four user-provided phone references were inspected and applied: text-only reading with thin chapter progress, a slate top toolbar/book metadata/brightness row and bottom seek panel, a compact anchored dark appearance popover, and library cards with first-page thumbnails. General Settings is a root list leading to autosaving subpages. Persistent speech controls are the sole exception to hidden reading chrome while narration is active.
+
+See [REMEDIATION_UI_V2.md](REMEDIATION_UI_V2.md) for the complete review disposition and per-screen matches/differences. Settings no longer needs a global Save, speech continues between chapters, selection floats by its range with four saved colours, and bookmark state checks the visible text range after reflow. Reference screenshots containing book text remain local and uncommitted.
+
 ## Intent and visual direction
 
 Android Chrome is the primary surface. All seven local ReadEra references were inspected: the useful patterns are book-first list rows, a persistent bookmark target, native selection, a unified book panel and a separation between reading and configuration. References remain untracked in `.local/readera-ref/`.
