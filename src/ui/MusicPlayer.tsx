@@ -1,6 +1,5 @@
 import { useDialogHistory } from './dialogHistory';
 import { musicLabel } from './musicLabels';
-import { MusicImport } from './MusicImport';
 import {
   useEffect,
   useMemo,
@@ -35,7 +34,6 @@ export function MusicPlayer({
   sceneIndex: number;
 }) {
   const snapshot = useSyncExternalStore(music.subscribe, music.getSnapshot);
-  const [analytics, setAnalytics] = useState(false);
   const bookId = chapters[0]?.bookId;
   const book = useLiveQuery(
     () => (bookId ? db.books.get(bookId) : undefined),
@@ -115,14 +113,9 @@ export function MusicPlayer({
   return (
     <section className="music-player" aria-label="Музыкальный проигрыватель">
       <h3>Звучание книги</h3>
-      <MusicImport />
       <div className="music-actions">
-        {!snapshot.library && (
-          <button onClick={() => void music.connect(true)}>
-            Разрешить доступ
-          </button>
-        )}
         <button
+          type="button"
           disabled={!snapshot.library}
           onClick={() =>
             void (snapshot.playing ? music.pause() : music.start())
@@ -132,12 +125,17 @@ export function MusicPlayer({
         </button>
       </div>
       <button
+        type="button"
         disabled={!snapshot.playing}
         onClick={() => void music.resetTrack()}
       >
         Пропустить трек
       </button>
-      <button aria-pressed={snapshot.locked} onClick={() => music.toggleLock()}>
+      <button
+        type="button"
+        aria-pressed={snapshot.locked}
+        onClick={() => music.toggleLock()}
+      >
         {snapshot.locked ? 'Разрешить смену музыки' : 'Удерживать текущий трек'}
       </button>
       <p role="status" data-testid="music-status">
@@ -148,11 +146,6 @@ export function MusicPlayer({
           <strong data-testid="playing-track">{snapshot.track}</strong>
           <small>{snapshot.attribution}</small>
         </>
-      )}
-      {demand.chapters >= 10 && (
-        <p className="hint">
-          Накоплено 10 глав: сохраните или обновите палитру в аналитике.
-        </p>
       )}
       <p className="hint">Окружение: {musicLabel(snapshot.ambient)}</p>
       <label>
@@ -201,21 +194,10 @@ export function MusicPlayer({
           </div>
         ))}
       </details>
-      <button disabled={!book} onClick={() => setAnalytics(true)}>
-        Аналитика и палитра
-      </button>
-      {analytics && book && (
-        <BookAnalytics
-          book={book}
-          demand={demand}
-          analyses={analyses ?? []}
-          close={() => setAnalytics(false)}
-        />
-      )}
     </section>
   );
 }
-function BookAnalytics({
+export function BookAnalytics({
   book,
   demand,
   analyses,
@@ -294,14 +276,14 @@ function BookAnalytics({
     >
       <div className="dialog-heading">
         <h2 id="analytics-title">Аналитика книги</h2>
-        <button onClick={close} aria-label="Закрыть аналитику">
+        <button type="button" onClick={close} aria-label="Закрыть аналитику">
           ✕
         </button>
       </div>
       <p>
         {demand.chapters} проанализированных глав · {demand.scenes} сцен
       </p>
-      <button disabled={!demand.scenes} onClick={download}>
+      <button type="button" disabled={!demand.scenes} onClick={download}>
         Экспорт demand.json
       </button>
       {!demand.chapters && (
@@ -355,6 +337,7 @@ function BookAnalytics({
         совместимые с настроением сцены лейтмотивы могут повторяться.
       </p>
       <button
+        type="button"
         disabled={!snapshot.library || !demand.scenes}
         onClick={() =>
           void music
@@ -413,7 +396,7 @@ function BookAnalytics({
               ))}
           </div>
           <h3>Лейтмотивы</h3>
-          <button onClick={() => void suggest()}>
+          <button type="button" onClick={() => void suggest()}>
             Предложить для частых персонажей и мест
           </button>
           {demand.leitmotif_candidates.slice(0, 30).map((entity) => (

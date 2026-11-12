@@ -31,6 +31,14 @@ interface CurrentScene {
   palette?: Palette;
 }
 export class MusicController {
+  private ducked = false;
+  duck(enabled: boolean) {
+    this.ducked = enabled;
+    this.engine.configure({
+      ...this.settings,
+      master: this.settings.master * (enabled ? 0.2 : 1),
+    });
+  }
   private observation?: { chapter: number; index: number; paragraph: number };
   private sceneNumber = 0;
   constructor(private engine = new AudioEngine()) {
@@ -94,6 +102,25 @@ export class MusicController {
       this.update({ status: 'Выберите папку библиотеки заново.' });
     }
   }
+  async clear() {
+    await this.pause();
+    this.epoch++;
+    this.engine.clearLibrary();
+    musicLibrary.destroy();
+    await repository.setSetting('musicRoot', undefined);
+    await repository.setSetting('musicImported', false);
+    const { cleanupMusicImports } = await import('../ui/importMusic');
+    await cleanupMusicImports();
+    this.playedScene = undefined;
+    this.ambientId = undefined;
+    this.update({
+      playing: false,
+      library: false,
+      track: '',
+      ambient: 'none',
+      status: 'Музыкальная библиотека очищена.',
+    });
+  }
   async connect(reconnect = false) {
     try {
       if (reconnect) {
@@ -123,7 +150,7 @@ export class MusicController {
   async start() {
     try {
       await this.engine.resume();
-      this.engine.configure(this.settings);
+      this.duck(this.ducked);
       this.update({ playing: true, status: 'Звук включён.' });
       if ('mediaSession' in navigator) {
         navigator.mediaSession.setActionHandler(
@@ -160,7 +187,7 @@ export class MusicController {
   configure(settings: PlaybackSettings, scheduler: SchedulerParams) {
     this.settings = settings;
     this.scheduler = scheduler;
-    this.engine.configure(settings);
+    this.duck(this.ducked);
   }
   setScene(current: CurrentScene) {
     if (this.current?.bookId !== current.bookId) {

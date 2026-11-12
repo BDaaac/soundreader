@@ -139,3 +139,21 @@ test('connect reports activation failure and treats folder cancellation quietly'
   expect(await controller.connect(true)).toBe(true);
   expect(controller.snapshot.library).toBe(true);
 });
+test('read-aloud ducking follows current volume and restores it', () => {
+  const { controller, engine } = setup();
+  controller.duck(true);
+  expect(engine.configure).toHaveBeenLastCalledWith(
+    expect.objectContaining({ master: controller.settings.master * 0.2 }),
+  );
+  controller.configure(
+    { ...controller.settings, master: 0.5 },
+    controller.scheduler,
+  );
+  expect(engine.configure).toHaveBeenLastCalledWith(
+    expect.objectContaining({ master: 0.1 }),
+  );
+  controller.duck(false);
+  expect(engine.configure).toHaveBeenLastCalledWith(
+    expect.objectContaining({ master: 0.5 }),
+  );
+});

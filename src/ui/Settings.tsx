@@ -1,5 +1,14 @@
 import { useDialogHistory } from './dialogHistory';
 import { MusicImport } from './MusicImport';
+import { BackupSettings } from './BackupSettings';
+import type { Book } from '../core/model';
+import type { ReadingPreferences } from './preferences';
+import { ReadingSettings } from './ReadingSettings';
+import { AnalysisStatus } from './SettingsExtras';
+import { StorageSettings } from './SettingsExtras';
+import { music } from '../music/controller';
+import { musicLibrary } from '../music/library';
+import { useSyncExternalStore } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import {
   defaultAnalysisSettings,
@@ -40,7 +49,17 @@ const schedulerLabels: Record<keyof SchedulerParams, string> = {
   naturalEnding: 'Ожидание конца трека, с',
   crossfadeSeconds: 'Плавный переход, с',
 };
-export function Settings({ close }: { close: () => void }) {
+export function Settings({
+  close,
+  book,
+  prefs,
+  change,
+}: {
+  close: () => void;
+  book?: Book;
+  prefs: ReadingPreferences;
+  change: (p: ReadingPreferences) => void;
+}) {
   useDialogHistory(true, close);
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState<AnalysisSettings>(defaultAnalysisSettings);
@@ -48,6 +67,7 @@ export function Settings({ close }: { close: () => void }) {
   const [error, setError] = useState('');
   const [scheduler, setScheduler] = useState<SchedulerParams>(defaults);
   const [playback, setPlayback] = useState<PlaybackSettings>(playbackDefaults);
+  const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
   useEffect(() => {
     dialog.current?.showModal();
     void repository
@@ -106,8 +126,31 @@ export function Settings({ close }: { close: () => void }) {
             ✕
           </button>
         </div>
-        <fieldset disabled={!ready}>
-          <legend>Анализ сцен</legend>
+        <nav className="settings-nav" aria-label="Разделы настроек">
+          <a href="#settings-reading">Чтение</a>
+          <a href="#settings-appearance">Внешний вид</a>
+          <a href="#settings-analysis">Анализ сцен</a>
+          <a href="#settings-music">Музыка</a>
+          <a href="#settings-storage">Хранилище</a>
+        </nav>
+        <section id="settings-reading">
+          <h3>Чтение (по умолчанию)</h3>
+          <p className="hint">Применяется сразу ко всем книгам.</p>
+          <div id="settings-appearance">
+            <h3>Внешний вид</h3>
+            <ReadingSettings value={prefs} change={change} status="" />
+          </div>
+        </section>
+        <fieldset disabled={!ready} id="settings-analysis">
+          <legend>Анализ сцен (Gemini)</legend>
+          <AnalysisStatus
+            book={book}
+            onImported={() => {
+              void repository
+                .setting('analysis', defaultAnalysisSettings)
+                .then(setValue);
+            }}
+          />
           <label>
             API-ключ Gemini
             <input
@@ -222,7 +265,7 @@ export function Settings({ close }: { close: () => void }) {
             </div>
           </details>
         </fieldset>
-        <fieldset>
+        <fieldset id="settings-transitions">
           <legend>Музыкальные переходы</legend>
           <p className="hint">
             Бой и резкий скачок переключают музыку сразу. Спокойные изменения
@@ -256,9 +299,57 @@ export function Settings({ close }: { close: () => void }) {
             </button>
           </details>
         </fieldset>
-        <fieldset>
-          <legend>Локальная музыка и окружение</legend>
+        <fieldset id="settings-music">
+          <legend>Музыка</legend>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={sound.playing}
+              disabled={!sound.library}
+              onChange={() =>
+                void (sound.playing ? music.pause() : music.start())
+              }
+            />
+            Включить музыку
+          </label>
           <MusicImport />
+          <p role="status">
+            Треки: {musicLibrary.tracks.length} · Фон:{' '}
+            {musicLibrary.ambient.length}
+          </p>
+          {(['bgm', 'ambient'] as const).map((bus) => (
+            <label key={bus}>
+              {bus === 'bgm' ? 'Громкость музыки' : 'Громкость окружения'}
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={playback[bus]}
+                onChange={(e) => {
+                  const next = { ...playback, [bus]: Number(e.target.value) };
+                  setPlayback(next);
+                  music.configure(next, scheduler);
+                  void repository.setSetting('playback', next);
+                }}
+              />
+            </label>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Удалить импортированную музыку с этого устройства?',
+                )
+              )
+                void music
+                  .clear()
+                  .catch(() => setError('Не удалось очистить музыку.'));
+            }}
+          >
+            Очистить музыкальную библиотеку
+          </button>
           <div className="settings-grid">
             {(
               [
@@ -290,6 +381,15 @@ export function Settings({ close }: { close: () => void }) {
             ))}
           </div>
         </fieldset>
+        <section id="settings-storage">
+          <h3>Хранилище</h3>
+          <StorageSettings />
+          <BackupSettings />
+        </section>
+        <section id="settings-account">
+          <h3>Аккаунт и синхронизация</h3>
+          <p className="hint">Сейчас библиотека хранится на этом устройстве.</p>
+        </section>
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={!ready} type="submit">
           Сохранить настройки

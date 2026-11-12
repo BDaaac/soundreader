@@ -9,12 +9,14 @@ export function Sheet({
   close,
   children,
   full = false,
+  drawer = false,
 }: {
   title: string;
   open?: boolean;
   close: () => void;
   children: ReactNode;
   full?: boolean;
+  drawer?: boolean;
 }) {
   useDialogHistory(open, close);
   const ref = useRef<HTMLDialogElement>(null);
@@ -34,7 +36,7 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className={`sheet ${full ? 'full-sheet' : ''}`}
+      className={`sheet ${full ? 'full-sheet' : ''} ${drawer ? 'navigation-drawer' : ''}`}
       aria-label={title}
       onCancel={close}
       onClick={(e) => {

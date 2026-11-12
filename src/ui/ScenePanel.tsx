@@ -1,4 +1,3 @@
-import { AnalysisImport } from './AnalysisImport';
 import { musicLabel } from './musicLabels';
 import { useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -12,7 +11,6 @@ import {
   type AnalysisSettings,
 } from '../analysis/queue';
 import { neutralAnalysis, type Analysis } from '../analysis/schema';
-import { SchedulerPreview } from './SchedulerPreview';
 import { MusicPlayer } from './MusicPlayer';
 const moods: Record<string, string> = {
   serene: 'Спокойствие',
@@ -34,17 +32,16 @@ const moods: Record<string, string> = {
 export function ScenePanel({
   chapters,
   position,
+  settingsLink,
 }: {
   chapters: Chapter[];
   position?: Position;
+  settingsLink: () => void;
 }) {
   const settings = useLiveQuery(
     async () =>
       ((await db.settings.get('analysis'))?.value as AnalysisSettings) ??
       defaultAnalysisSettings,
-  );
-  const status = useLiveQuery(async () =>
-    String((await db.settings.get('analysisStatus'))?.value ?? ''),
   );
   const chapter = chapters[position?.chapter ?? 0];
   const model = analysisModel(settings ?? defaultAnalysisSettings);
@@ -52,24 +49,6 @@ export function ScenePanel({
     () =>
       chapter ? db.analyses.get(cacheKey(chapter.hash, model)) : undefined,
     [chapter?.hash, model],
-  );
-  const job = useLiveQuery(
-    () => (chapter ? db.queue.get(cacheKey(chapter.hash, model)) : undefined),
-    [chapter?.hash, model],
-  );
-  const pending = useLiveQuery(
-    () =>
-      db.queue
-        .where('status')
-        .equals('pending')
-        .filter(
-          (j) =>
-            j.bookId === chapter?.bookId &&
-            j.model === model &&
-            j.priority < 100000,
-        )
-        .count(),
-    [chapter?.bookId, model],
   );
   useEffect(() => {
     if (chapters.length)
@@ -102,16 +81,6 @@ export function ScenePanel({
               : 'Ожидает анализа'}
         </span>
       </div>
-      {job?.status === 'blocked' && (
-        <p role="alert">
-          {job.failure ??
-            'Анализ раздела остановлен. Нажмите «Проанализировать заново».'}
-        </p>
-      )}
-      <AnalysisImport bookId={chapter.bookId} />
-      <button onClick={() => void queue.reanalyze(chapter, model)}>
-        Проанализировать заново
-      </button>
       <h3 className="mood" data-testid="scene-mood">
         {moods[scene.affect.primary_mood]}
       </h3>
@@ -138,12 +107,7 @@ export function ScenePanel({
         <br />
         {scene.musical_direction.target_bpm_range.join('–')} уд/мин · без вокала
       </p>
-      <details>
-        <summary>Все рекомендации модели</summary>
-        <pre className="scene-json">
-          {JSON.stringify(scene.musical_direction, null, 2)}
-        </pre>
-      </details>
+
       <h3>Карта главы</h3>
       <div
         className="soundtrack-map"
@@ -178,12 +142,6 @@ export function ScenePanel({
           </li>
         ))}
       </ol>
-      <p className="queue-status" role="status">
-        {settings?.enabled
-          ? status || 'Ожидание очереди'
-          : 'Облачный анализ выключен'}
-        {settings?.enabled && pending ? ` В очереди: ${pending}.` : ''}
-      </p>
       <MusicPlayer
         sceneIndex={shown.scenes.indexOf(scene)}
         chapters={chapters}
@@ -191,11 +149,7 @@ export function ScenePanel({
         scene={scene}
         model={model}
       />
-      <SchedulerPreview
-        chapter={chapter}
-        position={position}
-        analysis={shown}
-      />
+      <button onClick={settingsLink}>Настройки музыки и анализа</button>
     </aside>
   );
 }

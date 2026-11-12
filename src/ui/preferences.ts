@@ -13,6 +13,9 @@ export interface ReadingPreferences {
   family: 'PT Serif' | 'Literata' | 'Golos Text';
   align: 'left' | 'justify';
   wake: boolean;
+  mode: 'pages' | 'scroll';
+  weight: number;
+  hyphenate: boolean;
 }
 export const readingDefaults: ReadingPreferences = {
   font: 20,
@@ -22,6 +25,9 @@ export const readingDefaults: ReadingPreferences = {
   family: 'PT Serif',
   align: 'left',
   wake: false,
+  mode: 'pages',
+  weight: 400,
+  hyphenate: true,
 };
 export const themeColors = {
   light: '#f8f9fc',

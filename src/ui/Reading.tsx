@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Bookmark } from 'lucide-react';
+import { library, samePage } from '../storage/library';
+import type { TextSelection } from '../reader/annotations';
+import { BookPanel } from './BookPanel';
+import { ReadAloud } from './ReadAloud';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -24,7 +30,6 @@ import { bindReadingGestures } from '../reader/gestures';
 import { pageKey } from '../reader/keyboard';
 import { music } from '../music/controller';
 import { useBookSearch } from './useBookSearch';
-import { Contents } from './Contents';
 import { Sheet } from './Sheet';
 import { ScenePanel } from './ScenePanel';
 import { ReadingSettings, useWakeLock } from './ReadingSettings';
@@ -50,9 +55,82 @@ export function Reading({
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [position, setPosition] = useState<Position>();
   const [ready, setReady] = useState(false);
+  const [selection, setSelection] = useState<TextSelection>();
+  const [note, setNote] = useState<string>();
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const annotations = useLiveQuery(
+    () => db.annotations.where('bookId').equals(book.id).toArray(),
+    [book.id],
+  );
+  useEffect(() => {
+    if (ready) adapter.current?.setAnnotations(annotations ?? []);
+  }, [annotations, ready]);
+  useEffect(() => {
+    const node = host.current!;
+    const selected = (event: Event) =>
+      setSelection((event as CustomEvent<TextSelection>).detail);
+    node.addEventListener('reading-selection', selected);
+    return () => node.removeEventListener('reading-selection', selected);
+  }, []);
+  useEffect(() => {
+    let lastActivity = Date.now();
+    const active = () => {
+      lastActivity = Date.now();
+    };
+    const timer = setInterval(() => {
+      if (!document.hidden && Date.now() - lastActivity < 120000)
+        void db.books
+          .where('id')
+          .equals(book.id)
+          .modify((b) => {
+            b.readingSeconds = (b.readingSeconds ?? 0) + 15;
+          });
+    }, 15000);
+    host.current?.addEventListener('reading-gesture', active);
+    const node = host.current;
+    return () => {
+      clearInterval(timer);
+      node?.removeEventListener('reading-gesture', active);
+    };
+  }, [book.id]);
+  const saveQuote = async () => {
+    if (!selection) return;
+    try {
+      await library.quote({ ...selection, bookId: book.id, note: note ?? '' });
+      adapter.current?.clearSelection();
+      setSelection(undefined);
+      setNote(undefined);
+      setNotice('Цитата сохранена');
+    } catch {
+      onError('Не удалось сохранить цитату.');
+    }
+  };
+  const copySelection = async (share = false) => {
+    if (!selection) return;
+    try {
+      if (share && navigator.share)
+        await navigator.share({ title: book.title, text: selection.text });
+      else {
+        await navigator.clipboard.writeText(selection.text);
+        setNotice('Текст скопирован');
+      }
+      setSelection(undefined);
+      adapter.current?.clearSelection();
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError'))
+        onError(
+          'Не удалось поделиться текстом. Используйте меню выделения браузера.',
+        );
+    }
+  };
   const [chrome, setChrome] = useState(false);
   const [panel, setPanel] = useState<
-    'toc' | 'style' | 'search' | 'more' | 'scene' | undefined
+    'toc' | 'style' | 'search' | 'more' | 'scene' | 'speech' | undefined
   >();
   const [query, setQuery] = useState('');
   const { results, searching } = useBookSearch(
@@ -62,6 +140,7 @@ export function Reading({
   );
   const [seek, setSeek] = useState<number>();
   const initialPrefs = useRef(prefs);
+  const lastPage = useRef<string | undefined>(undefined);
   const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
   const wakeStatus = useWakeLock(prefs.wake);
   const current = chapters[position?.chapter ?? 0];
@@ -89,6 +168,15 @@ export function Reading({
       await reader.open(host.current!, book, cs, pos, (p) => {
         if (cancelled) return;
         setPosition(p);
+        const pageKey = `${p.chapter}:${p.page ?? p.paragraph}`;
+        if (lastPage.current && lastPage.current !== pageKey && !p.navigation)
+          void db.books
+            .where('id')
+            .equals(book.id)
+            .modify((b) => {
+              b.pagesRead = (b.pagesRead ?? 0) + 1;
+            });
+        lastPage.current = pageKey;
         if (
           (p.fraction ?? 0) >= 0.995 ||
           (p.chapter === cs.length - 1 &&
@@ -117,7 +205,17 @@ export function Reading({
         initialPrefs.current.theme,
         initialPrefs.current,
       );
+      if (book.fileSize === undefined)
+        void repository
+          .readBytes(book)
+          .then((file) => db.books.update(book.id, { fileSize: file.size }));
       setReady(true);
+      void db.books
+        .where('id')
+        .equals(book.id)
+        .modify((b) => {
+          b.readingSessions = (b.readingSessions ?? 0) + 1;
+        });
     })().catch(() =>
       onError(
         'Не удалось открыть книгу. Проверьте доступ к локальному хранилищу.',
@@ -156,6 +254,7 @@ export function Reading({
     };
   }, [onError]);
   const action = (direction: 'next' | 'prev') => {
+    setSelection(undefined);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
       host.current?.animate(
         [
@@ -211,6 +310,68 @@ export function Reading({
         <p className="reading-loading" role="status">
           Открываем книгу…
         </p>
+      )}
+      {ready && (
+        <button
+          className={`bookmark-ribbon ${chrome ? 'with-chrome' : ''}`}
+          aria-label="Закладка на странице"
+          aria-pressed={
+            annotations?.some(
+              (a) => a.kind === 'bookmark' && samePage(a.position, position),
+            ) ?? false
+          }
+          onClick={() => {
+            if (position)
+              void library
+                .bookmark(position, current?.title ?? book.title)
+                .catch(() => onError('Не удалось сохранить закладку.'));
+          }}
+        >
+          <Bookmark aria-hidden="true" />
+        </button>
+      )}
+      {selection && (
+        <div
+          className="selection-toolbar"
+          role="toolbar"
+          aria-label="Выделенный текст"
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          <button onClick={() => void copySelection()}>Копировать</button>
+          <button onClick={() => void saveQuote()}>Цитата</button>
+          <button onClick={() => setNote('')}>Заметка</button>
+          <button onClick={() => void copySelection(true)}>Поделиться</button>
+          <button
+            aria-label="Закрыть выделение"
+            onClick={() => {
+              setSelection(undefined);
+              adapter.current?.clearSelection();
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      {notice && (
+        <output
+          className="reader-notice"
+          role="status"
+          onClick={() => setNotice('')}
+        >
+          {notice}
+        </output>
+      )}
+      {note !== undefined && (
+        <Sheet title="Заметка к цитате" close={() => setNote(undefined)}>
+          <blockquote>{selection?.text}</blockquote>
+          <label>
+            Заметка
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <button onClick={() => void saveQuote()}>
+            Сохранить цитату и заметку
+          </button>
+        </Sheet>
       )}
       <button
         className="edge-control edge-prev"
@@ -342,7 +503,7 @@ export function Reading({
         <span>{current?.title}</span>
         <span>
           {position?.page !== undefined
-            ? `${position.page + 1} / ${position.pages ?? 1}`
+            ? `${position.page + 1} из ${position.pages ?? 1}`
             : '…'}
         </span>
         <span>{percent}%</span>
@@ -381,16 +542,32 @@ export function Reading({
       )}
       {panel === 'toc' && (
         <Sheet title="Оглавление" close={() => setPanel(undefined)} full>
-          <Contents
+          <BookPanel
             chapters={chapters}
             current={position?.chapter ?? 0}
             jump={jump}
+            go={(annotation) => {
+              void adapter.current
+                ?.jumpTo(annotation)
+                .catch(() =>
+                  onError('Не удалось перейти к сохранённому месту.'),
+                );
+              setPanel(undefined);
+            }}
           />
         </Sheet>
       )}
       {panel === 'style' && (
         <Sheet title="Оформление" close={() => setPanel(undefined)}>
           <ReadingSettings value={prefs} change={change} status={wakeStatus} />
+          <button
+            onClick={() => {
+              setPanel(undefined);
+              settings();
+            }}
+          >
+            Общие настройки
+          </button>
         </Sheet>
       )}
       {panel === 'more' && (
@@ -398,6 +575,7 @@ export function Reading({
           <div className="menu-actions">
             <button onClick={() => setPanel('toc')}>Оглавление</button>
             <button onClick={() => setPanel('search')}>Поиск в книге</button>
+            <button onClick={() => setPanel('speech')}>Чтение вслух</button>
             <button
               onClick={() => {
                 setPanel(undefined);
@@ -441,11 +619,29 @@ export function Reading({
         </Sheet>
       )}
       <Sheet
+        title="Чтение вслух"
+        open={panel === 'speech'}
+        close={() => setPanel(undefined)}
+      >
+        <ReadAloud
+          chapter={current}
+          position={position}
+          reader={adapter.current}
+        />
+      </Sheet>
+      <Sheet
         title="Сцена и музыка"
         open={panel === 'scene'}
         close={() => setPanel(undefined)}
       >
-        <ScenePanel chapters={chapters} position={position} />
+        <ScenePanel
+          chapters={chapters}
+          position={position}
+          settingsLink={() => {
+            setPanel(undefined);
+            settings();
+          }}
+        />
       </Sheet>
     </main>
   );
