@@ -2115,3 +2115,42 @@ button:disabled {
   border-radius: 2px;
   background: var(--control-line);
 }
+.quick-settings .setting-card {
+  padding: 8px !important;
+  margin-bottom: 6px !important;
+}
+.quick-settings .theme-options .swatch {
+  min-height: 44px;
+  padding: 8px 2px;
+}
+.quick-settings .theme-options .swatch > span {
+  display: none;
+}
+.quick-settings .setting-margin {
+  display: none;
+}
+.quick-settings .reading-settings {
+  display: flex;
+  flex-direction: column;
+}
+.quick-settings .reading-settings > * {
+  order: 8;
+}
+.quick-settings .reading-settings > :first-child {
+  order: 1;
+}
+.quick-settings .reading-settings > .theme-options {
+  order: 2;
+}
+.quick-settings .setting-card:has(.font-options) {
+  order: 3;
+}
+.quick-settings .reading-settings > .setting-font {
+  order: 4;
+}
+.quick-settings .reading-settings > label:has(input[type='range']) {
+  order: 5;
+}
+.quick-settings .reading-settings > .setting-lineHeight {
+  order: 6;
+}

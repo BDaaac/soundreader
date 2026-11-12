@@ -119,7 +119,7 @@ export function ReadingSettings({
               ['margin', 'Поля', 0, 48, 4],
             ] as const
           ).map(([key, label, min, max, step]) => (
-            <fieldset className="setting-card" key={key}>
+            <fieldset className={`setting-card setting-${key}`} key={key}>
               <legend>{label}</legend>
               <div className="reading-stepper">
                 <button
