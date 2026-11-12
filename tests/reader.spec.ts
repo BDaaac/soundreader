@@ -101,7 +101,9 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
   await page.goto('/');
   await page.getByRole('button', { name: 'Меню библиотеки' }).click();
   await page.getByRole('button', { name: 'Настройки', exact: true }).click();
-  await page.getByLabel('API-ключ Gemini').fill('test-key-not-a-secret');
+  await page
+    .getByLabel('API-ключ Gemini', { exact: true })
+    .fill('test-key-not-a-secret');
   await page.getByLabel('Анализировать главы в фоне').check();
   await page.getByLabel('Понимаю и разрешаю отправку текста').check();
   await page.getByRole('button', { name: 'Сохранить настройки' }).click();
@@ -172,8 +174,11 @@ test('R3: failed section remains visible after reload and the UI retry resets it
   });
   await page.reload();
   await openPanel(page, 'Сцена / Музыка');
+  await page
+    .getByRole('button', { name: 'Настройки музыки и анализа' })
+    .click();
   await expect(page.getByRole('alert')).toContainText('после 3 попыток');
-  await page.getByRole('button', { name: 'Проанализировать заново' }).click();
+  await page.getByRole('button', { name: 'Повторить ошибки' }).click();
   await expect.poll(readStatus).toBe('pending');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -210,6 +215,9 @@ test('analysis archive imports without provider requests and survives reload', a
     buffer: bytes,
   });
   await openPanel(page, 'Сцена / Музыка');
+  await page
+    .getByRole('button', { name: 'Настройки музыки и анализа' })
+    .click();
   await page.getByLabel('Импорт анализа JSON').setInputFiles({
     name: 'analysis.json',
     mimeType: 'application/json',
@@ -220,6 +228,8 @@ test('analysis archive imports without provider requests and survives reload', a
       exact: true,
     }),
   ).toBeVisible();
+  await page.getByRole('button', { name: 'Закрыть настройки' }).click();
+  await openPanel(page, 'Сцена / Музыка');
   await expect(page.getByTestId('scene-mood')).toHaveText('Тайна');
   await page.reload();
   await openPanel(page, 'Сцена / Музыка');

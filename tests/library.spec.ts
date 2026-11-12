@@ -26,7 +26,10 @@ test('EPUB cover, long press, completed filter, list, search and confirmed remov
   await page.getByRole('button', { name: 'Закрыть: Оглавление' }).click();
   await page.getByRole('button', { name: 'В библиотеку' }).click();
   await expect(page.locator('.book-cover img')).toBeVisible();
-  const card = page.getByRole('button', { name: 'Читать: Тестовая история' });
+  const card = page.getByRole('button', {
+    name: 'Читать: Тестовая история',
+    exact: true,
+  });
   await card.hover();
   await page.mouse.down();
   await page.waitForTimeout(650);
@@ -35,6 +38,7 @@ test('EPUB cover, long press, completed filter, list, search and confirmed remov
   await page.getByRole('button', { name: 'Отметить прочитанной' }).click();
   await page.getByRole('button', { name: 'Прочитано', exact: true }).click();
   await expect(card).toBeVisible();
+  await page.getByRole('button', { name: 'Показать сеткой' }).click();
   await page.getByRole('button', { name: 'Показать списком' }).click();
   await expect(page.locator('.books')).toHaveClass(/books-list/);
   await page.getByRole('button', { name: 'Поиск книг' }).click();

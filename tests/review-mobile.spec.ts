@@ -93,7 +93,9 @@ test('cold start Back returns home, backdrop dismisses, in-app home consumes rea
   await expect(
     fresh.getByRole('heading', { name: 'Библиотека' }),
   ).toBeVisible();
-  await fresh.getByRole('button', { name: 'Читать: cold' }).click();
+  await fresh
+    .getByRole('button', { name: 'Читать: cold', exact: true })
+    .click();
   await openPanel(fresh, 'Оформление');
   const rect = await fresh
     .getByRole('dialog', { name: 'Оформление' })
@@ -138,7 +140,7 @@ test('slider previews until release, last page completes book, sorting exposes s
   await expect(page.getByText('100% прочитано')).toBeVisible();
   await page.getByRole('button', { name: 'Сортировка книг' }).click();
   await expect(
-    page.getByRole('button', { name: '✓ Сначала новые' }),
+    page.getByRole('button', { name: '✓ Последние открытые' }),
   ).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'По названию', exact: true }).click();
   await page.getByRole('button', { name: 'Сортировка книг' }).click();

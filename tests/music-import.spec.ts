@@ -19,6 +19,9 @@ for (const mode of ['zip', 'files'])
       buffer: Buffer.from('Глава 1\n\n' + 'Тихий город у моря. '.repeat(80)),
     });
     await openPanel(page, 'Сцена / Музыка');
+    await page
+      .getByRole('button', { name: 'Настройки музыки и анализа' })
+      .click();
     const fixture = mobileMusicFixture();
     if (mode === 'zip')
       await page.getByLabel('Импортировать ZIP').setInputFiles({
@@ -37,6 +40,8 @@ for (const mode of ['zip', 'files'])
     await expect(
       page.getByText('Библиотека сохранена на устройстве.'),
     ).toBeVisible();
+    await page.getByRole('button', { name: 'Закрыть настройки' }).click();
+    await openPanel(page, 'Сцена / Музыка');
     await page.getByRole('button', { name: 'Включить звук' }).click();
     await expect(page.getByTestId('playing-track')).toContainText(
       'Тихий берег',
@@ -72,6 +77,9 @@ test('reimports and startup sweep remove obsolete OPFS libraries; invalid import
     buffer: Buffer.from('Глава 1\n\nМузыка. '.repeat(10)),
   });
   await openPanel(page, 'Сцена / Музыка');
+  await page
+    .getByRole('button', { name: 'Настройки музыки и анализа' })
+    .click();
   const fixture = mobileMusicFixture();
   const directories = () =>
     page.evaluate(async () => {
