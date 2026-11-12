@@ -1,4 +1,5 @@
-﻿import { test, expect, devices } from '@playwright/test';
+import { settingsSection } from './mobile-helpers';
+import { test, expect, devices } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { fixtureEpub } from './fixture';
 import { openPanel, longPressText } from './mobile-helpers';
@@ -54,10 +55,11 @@ for (const [device, viewport] of Object.entries({
         await shot('reading-settings-bottom');
         await page.getByRole('button', { name: 'Закрыть: Оформление' }).click();
         await shot('reader-chrome');
-        await page.getByLabel('Показать панели чтения').focus();
-        await page.getByLabel('Показать панели чтения').press('Enter');
         await page.getByLabel('Закладка на странице').click();
         await shot('reader-bookmark');
+        await page.getByLabel('Показать панели чтения').focus();
+        await page.getByLabel('Показать панели чтения').press('Enter');
+        await shot('reading');
         await longPressText(page, 'epub');
         await shot('selection');
         await page
@@ -78,7 +80,9 @@ for (const [device, viewport] of Object.entries({
         await shot('bookmarks');
         await page.getByRole('tab', { name: /Цитаты/ }).click();
         await shot('quotes');
-        await page.getByRole('button', { name: 'Закрыть: Оглавление' }).click();
+        await page
+          .getByRole('button', { name: 'Закрыть: Тестовая история' })
+          .click();
         await openPanel(page, 'Сцена / Музыка');
         await shot('scene');
         await page
@@ -88,16 +92,29 @@ for (const [device, viewport] of Object.entries({
         await page
           .getByRole('button', { name: 'Настройки музыки и анализа' })
           .click();
+        await page.getByLabel('Назад к настройкам').click();
         await shot('settings');
         for (const [id, name] of [
+          ['settings-reading', 'settings-reading'],
+          ['settings-appearance', 'settings-appearance'],
           ['settings-analysis', 'settings-analysis'],
           ['settings-music', 'settings-music'],
           ['settings-storage', 'settings-storage'],
           ['settings-account', 'settings-account'],
         ]) {
-          await page
-            .locator(`#${id}`)
-            .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+          await settingsSection(
+            page,
+            (
+              {
+                'settings-reading': 'Чтение',
+                'settings-appearance': 'Внешний вид',
+                'settings-analysis': 'Анализ сцен',
+                'settings-music': 'Музыка',
+                'settings-storage': 'Хранилище',
+                'settings-account': 'Аккаунт',
+              } as Record<string, string>
+            )[id],
+          );
           await shot(name);
         }
         await page.getByRole('button', { name: 'Закрыть настройки' }).click();
@@ -130,7 +147,7 @@ for (const [device, viewport] of Object.entries({
           .getByRole('button', { name: 'Меню книги: Тестовая история' })
           .click();
         await shot('book-details');
-        await page.getByRole('button', { name: 'Удалить…' }).click();
+        await page.getByRole('button', { name: 'Удалить книгу' }).click();
         await page
           .getByRole('button', { name: 'Удалить книгу', exact: true })
           .click();
@@ -148,3 +165,39 @@ for (const [device, viewport] of Object.entries({
       });
     });
 }
+test.describe('user target reference layout', () => {
+  test.use({
+    viewport: devices['Pixel 7'].viewport,
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 1,
+  });
+  test('sepia reading chrome and compact popover', async ({ page }) => {
+    test.skip(!process.env.CAPTURE_V2, 'Optional fixture captures');
+    await page.goto('/');
+    await page.getByLabel('Добавить книгу').setInputFiles({
+      name: 'target.epub',
+      mimeType: 'application/epub+zip',
+      buffer: fixtureEpub(),
+    });
+    await expect(
+      page.getByRole('button', { name: 'Следующая страница' }),
+    ).toBeEnabled();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: 'docs/screens/v2/pixel7/target-sepia-reading.png',
+      animations: 'disabled',
+    });
+    await openPanel(page, 'Оформление');
+    await page.getByLabel('Закрыть: Оформление').click();
+    await page.screenshot({
+      path: 'docs/screens/v2/pixel7/target-sepia-chrome.png',
+      animations: 'disabled',
+    });
+    await openPanel(page, 'Оформление');
+    await page.screenshot({
+      path: 'docs/screens/v2/pixel7/target-sepia-popover.png',
+      animations: 'disabled',
+    });
+  });
+});

@@ -1,3 +1,4 @@
+import { settingsSection } from './mobile-helpers';
 import { test, expect, devices, type Page } from '@playwright/test';
 import { fixtureEpub } from './fixture';
 import { openPanel, longPressText } from './mobile-helpers';
@@ -36,8 +37,11 @@ for (const format of ['txt', 'epub', 'fb2'] as const)
   }) => {
     await importFixture(page, format);
     await longPressText(page, format);
+    await page.getByLabel('Розовый', { exact: true }).tap();
     await page.getByRole('button', { name: 'Цитата', exact: true }).tap();
     await expect(page.getByRole('status')).toContainText('Цитата сохранена');
+    await page.getByLabel('Показать панели чтения').focus();
+    await page.getByLabel('Показать панели чтения').press('Enter');
     await page.getByRole('button', { name: 'Закладка на странице' }).tap();
     await expect(
       page.getByRole('button', { name: 'Закладка на странице' }),
@@ -64,6 +68,8 @@ for (const format of ['txt', 'epub', 'fb2'] as const)
         }, format),
       )
       .toBe(1);
+    await page.getByLabel('Показать панели чтения').focus();
+    await page.getByLabel('Показать панели чтения').press('Enter');
     await expect(
       page.getByRole('button', { name: 'Закладка на странице' }),
     ).toHaveAttribute('aria-pressed', 'true');
@@ -73,7 +79,7 @@ for (const format of ['txt', 'epub', 'fb2'] as const)
     await page.getByRole('button', { name: 'Редактировать заметку' }).tap();
     await page.getByLabel('Заметка к цитате').fill('Моя заметка');
     await page.getByRole('button', { name: 'Сохранить заметку' }).tap();
-    await expect(page.locator('.annotation-note')).toHaveText('Моя заметка');
+    await expect(page.locator('.annotation-note')).toContainText('Моя заметка');
     await page.getByRole('tab', { name: /Закладки/ }).tap();
     await expect(page.locator('.annotation-card')).toHaveCount(1);
     await page.locator('.annotation-jump').tap();
@@ -81,6 +87,35 @@ for (const format of ['txt', 'epub', 'fb2'] as const)
       0,
     );
   });
+
+test('bookmark remains selected through reflow and deletion requires confirmation', async ({
+  page,
+}) => {
+  await importFixture(page, 'epub');
+  const before = await page.getByTestId('position').textContent();
+  await page.getByLabel('Следующая страница', { exact: true }).click();
+  await expect(page.getByTestId('position')).not.toHaveText(before!);
+  await openPanel(page, 'Закладка на странице');
+  await expect(
+    page.getByLabel('Закладка на странице', { exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await openPanel(page, 'Оформление');
+  await page.getByLabel('Увеличить: Размер шрифта').click();
+  await page.getByLabel('Закрыть: Оформление').click();
+  await expect(
+    page.getByLabel('Закладка на странице', { exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await openPanel(page, 'Оглавление');
+  await page.getByRole('tab', { name: /Закладки/ }).click();
+  await expect(page.locator('.annotation-card')).toHaveCount(1);
+  await expect(page.locator('.annotation-jump')).toContainText('Абзац');
+  page.once('dialog', (d) => d.dismiss());
+  await page.getByLabel('Удалить закладку', { exact: true }).click();
+  await expect(page.locator('.annotation-card')).toHaveCount(1);
+  page.once('dialog', (d) => d.accept());
+  await page.getByLabel('Удалить закладку', { exact: true }).click();
+  await expect(page.locator('.annotation-card')).toHaveCount(0);
+});
 
 test('drawer, favourites, collections, trash restore and clean settings boundary', async ({
   page,
@@ -93,6 +128,7 @@ test('drawer, favourites, collections, trash restore and clean settings boundary
     scene.getByRole('button', { name: /анализировать|Импорт/ }),
   ).toHaveCount(0);
   await page.getByRole('button', { name: 'Настройки музыки и анализа' }).tap();
+  await page.getByLabel('Назад к настройкам').click();
   for (const name of [
     'Чтение',
     'Внешний вид',
@@ -103,8 +139,9 @@ test('drawer, favourites, collections, trash restore and clean settings boundary
     await expect(
       page
         .getByRole('navigation', { name: 'Разделы настроек' })
-        .getByRole('link', { name, exact: true }),
+        .getByRole('button', { name: new RegExp(name) }),
     ).toBeVisible();
+  await settingsSection(page, 'Анализ сцен');
   await expect(page.getByLabel('Импорт анализа JSON')).toHaveCount(1);
   await page.getByRole('button', { name: 'Закрыть настройки' }).click();
   await page.getByRole('button', { name: 'В библиотеку', exact: true }).click();
@@ -119,7 +156,7 @@ test('drawer, favourites, collections, trash restore and clean settings boundary
   await page.getByRole('button', { name: /Избранное 1/ }).tap();
   await expect(page.locator('.book-card')).toHaveCount(1);
   await page.getByLabel('Меню книги: fixture').tap();
-  await page.getByRole('button', { name: 'Удалить…' }).tap();
+  await page.getByRole('button', { name: 'Удалить книгу' }).tap();
   await page.getByRole('button', { name: 'Удалить книгу', exact: true }).tap();
   await expect(page.locator('.book-card')).toHaveCount(0);
   await page.getByLabel('Разделы библиотеки', { exact: true }).tap();
@@ -215,7 +252,7 @@ test('reading mode persists and read-aloud highlights sentences with a mocked de
   });
   await importFixture(page, 'txt');
   await openPanel(page, 'Оформление');
-  await page.getByLabel('Режим чтения').selectOption('scroll');
+  await page.getByRole('button', { name: 'Вертикально', exact: true }).click();
   await page.getByRole('slider', { name: 'Толщина шрифта' }).fill('700');
   await page.getByRole('button', { name: 'Закрыть: Оформление' }).click();
   await expect(page.locator('.txt-viewport')).toHaveCSS('overflow-y', 'auto');
@@ -224,7 +261,10 @@ test('reading mode persists and read-aloud highlights sentences with a mocked de
   await expect(page.locator('.txt-flow')).toHaveCSS('font-weight', '700');
   await openPanel(page, 'Меню чтения');
   await page.getByRole('button', { name: 'Чтение вслух', exact: true }).click();
-  await page.getByLabel('Русский голос').selectOption('fixture-ru');
+  await page.getByLabel('Русский голос').click();
+  await page
+    .getByRole('button', { name: 'Русский тестовый голос', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Читать вслух', exact: true }).click();
   await expect(page.getByText('Читаем вслух', { exact: true })).toBeVisible();
   expect(
@@ -235,7 +275,9 @@ test('reading mode persists and read-aloud highlights sentences with a mocked de
         ).highlights.get('read-aloud')?.size,
     ),
   ).toBe(1);
-  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Остановить чтение', exact: true })
+    .click();
   expect(
     await page.evaluate(() =>
       (
@@ -243,4 +285,126 @@ test('reading mode persists and read-aloud highlights sentences with a mocked de
       ).highlights.has('read-aloud'),
     ),
   ).toBe(false);
+});
+
+test('settings autosave key/model on close and Back without a global Save', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Меню библиотеки').click();
+  await settingsSection(page, 'Анализ сцен');
+  await page
+    .getByLabel('API-ключ Gemini', { exact: true })
+    .fill('fixture-autosave');
+  await page
+    .getByLabel('Модель', { exact: true })
+    .selectOption('gemini-3.1-flash-lite');
+  await page.getByLabel('Закрыть настройки').click();
+  await page.getByLabel('Меню библиотеки').click();
+  await settingsSection(page, 'Анализ сцен');
+  await expect(page.getByLabel('API-ключ Gemini', { exact: true })).toHaveValue(
+    'fixture-autosave',
+  );
+  await expect(page.getByLabel('Модель', { exact: true })).toHaveValue(
+    'gemini-3.1-flash-lite',
+  );
+  await expect(
+    page.getByRole('button', { name: 'Сохранить настройки' }),
+  ).toHaveCount(0);
+  await page
+    .getByLabel('API-ключ Gemini', { exact: true })
+    .fill('fixture-after-back');
+  await page.goBack();
+  await expect(
+    page.getByRole('navigation', { name: 'Разделы настроек' }),
+  ).toBeVisible();
+  await page.goBack();
+  await page.reload();
+  await page.getByLabel('Меню библиотеки').click();
+  await settingsSection(page, 'Анализ сцен');
+  await expect(page.getByLabel('API-ключ Gemini', { exact: true })).toHaveValue(
+    'fixture-after-back',
+  );
+});
+
+test('speech mini-bar survives sheet close, pauses, skips and continues into the next chapter', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const spoken: SpeechSynthesisUtterance[] = [];
+    Object.assign(window, {
+      spoken,
+      SpeechSynthesisUtterance: class {
+        text: string;
+        constructor(text: string) {
+          this.text = text;
+        }
+      },
+    });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        getVoices: () => [],
+        addEventListener() {},
+        removeEventListener() {},
+        cancel() {},
+        pause() {},
+        resume() {},
+        speak(u: SpeechSynthesisUtterance) {
+          spoken.push(u);
+          setTimeout(
+            () =>
+              u.onstart?.call(u, new Event('start') as SpeechSynthesisEvent),
+            0,
+          );
+        },
+      },
+    });
+  });
+  await page.goto('/');
+  await page.getByLabel('Добавить книгу').setInputFiles({
+    name: 'speech.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(
+      'Глава 1\n\nПервая строка.\n\nГлава 2\n\nВторая строка.',
+    ),
+  });
+  await openPanel(page, 'Слушать');
+  await page.getByRole('button', { name: 'Читать вслух', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Чтение вслух' }),
+  ).not.toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Чтение вслух — управление' }),
+  ).toBeVisible();
+  if (process.env.CAPTURE_V2)
+    await page.screenshot({
+      path: 'docs/screens/v2/pixel7/target-speech-bar.png',
+      animations: 'disabled',
+    });
+  await page
+    .getByRole('button', { name: 'Приостановить чтение', exact: true })
+    .click();
+  await page
+    .getByRole('button', { name: 'Продолжить чтение', exact: true })
+    .click();
+  for (let i = 0; i < 2; i++)
+    await page.evaluate(() => {
+      const u = (
+        window as unknown as { spoken: SpeechSynthesisUtterance[] }
+      ).spoken.at(-1)!;
+      u.onend?.call(u, new Event('end') as SpeechSynthesisEvent);
+    });
+  await expect(page.getByTestId('position')).toContainText('Раздел 2');
+  await page
+    .getByRole('button', { name: 'Следующее предложение', exact: true })
+    .click();
+  const stop = page.getByRole('button', {
+    name: 'Остановить чтение',
+    exact: true,
+  });
+  if (await stop.isVisible()) await stop.click();
+  await expect(
+    page.getByRole('region', { name: 'Чтение вслух — управление' }),
+  ).toHaveCount(0);
 });

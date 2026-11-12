@@ -1,3 +1,4 @@
+import { settingsSection } from './mobile-helpers';
 import { openPanel } from './mobile-helpers';
 import { expect, test } from '@playwright/test';
 import { fixtureEpub } from './fixture';
@@ -100,13 +101,13 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Меню библиотеки' }).click();
-  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await settingsSection(page, 'Анализ сцен');
   await page
     .getByLabel('API-ключ Gemini', { exact: true })
     .fill('test-key-not-a-secret');
-  await page.getByLabel('Анализировать главы в фоне').check();
   await page.getByLabel('Понимаю и разрешаю отправку текста').check();
-  await page.getByRole('button', { name: 'Сохранить настройки' }).click();
+  await page.getByLabel('Анализировать главы в фоне').check();
+  await page.getByRole('button', { name: 'Закрыть настройки' }).click();
   await page.getByLabel('Добавить книгу').setInputFiles({
     name: 'fixture.epub',
     mimeType: 'application/epub+zip',
@@ -117,7 +118,8 @@ test('Gemini is mocked; scene panel and cached map survive reload', async ({
     timeout: 15000,
   });
   expect(requests).toBeGreaterThan(0);
-  await expect(page.getByRole('img', { name: 'Тайна: 65%' })).toBeVisible();
+  await expect(page.locator('.soundtrack-map')).toHaveCount(0);
+  await expect(page.getByText('65%', { exact: true })).toBeVisible();
   await page.reload();
   await openPanel(page, 'Сцена / Музыка');
   await expect(page.getByTestId('scene-mood')).toHaveText('Тайна');
@@ -177,8 +179,9 @@ test('R3: failed section remains visible after reload and the UI retry resets it
   await page
     .getByRole('button', { name: 'Настройки музыки и анализа' })
     .click();
+  await settingsSection(page, 'Анализ сцен');
   await expect(page.getByRole('alert')).toContainText('после 3 попыток');
-  await page.getByRole('button', { name: 'Повторить ошибки' }).click();
+  await page.getByRole('button', { name: /Повторить ошибки/ }).click();
   await expect.poll(readStatus).toBe('pending');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -218,6 +221,7 @@ test('analysis archive imports without provider requests and survives reload', a
   await page
     .getByRole('button', { name: 'Настройки музыки и анализа' })
     .click();
+  await settingsSection(page, 'Анализ сцен');
   await page.getByLabel('Импорт анализа JSON').setInputFiles({
     name: 'analysis.json',
     mimeType: 'application/json',

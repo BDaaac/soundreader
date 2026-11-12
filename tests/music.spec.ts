@@ -1,3 +1,4 @@
+import { settingsSection } from './mobile-helpers';
 import { openPanel } from './mobile-helpers';
 import { test, expect } from '@playwright/test';
 import { fixtureEpub } from './fixture';
@@ -172,11 +173,11 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
     };
   }, tone());
   await page.getByRole('button', { name: 'Меню библиотеки' }).click();
-  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await settingsSection(page, 'Анализ сцен');
   await page.getByLabel('API-ключ Gemini', { exact: true }).fill('fixture-key');
-  await page.getByLabel('Анализировать главы в фоне').check();
   await page.getByLabel('Понимаю и разрешаю отправку текста').check();
-  await page.getByRole('button', { name: 'Сохранить настройки' }).click();
+  await page.getByLabel('Анализировать главы в фоне').check();
+  await page.getByRole('button', { name: 'Закрыть настройки' }).click();
   await page.getByLabel('Добавить книгу').setInputFiles({
     name: 'fixture.epub',
     mimeType: 'application/epub+zip',
@@ -223,6 +224,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
   await page
     .getByRole('button', { name: 'Настройки музыки и анализа' })
     .click();
+  await settingsSection(page, 'Анализ сцен');
   await page.getByRole('button', { name: 'Аналитика и палитра' }).click();
   await page
     .getByRole('button', { name: 'Создать палитру', exact: true })
@@ -261,6 +263,7 @@ test('generated local library plays BGM and ambience, loops, exports demand and 
   await page
     .getByRole('button', { name: 'Настройки музыки и анализа' })
     .click();
+  await settingsSection(page, 'Анализ сцен');
   await page.getByRole('button', { name: 'Аналитика и палитра' }).click();
   await expect(page.getByText('28 треков', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Лейтмотив: Тестовый герой')).toHaveValue('');

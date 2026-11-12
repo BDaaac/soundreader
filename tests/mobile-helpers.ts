@@ -50,3 +50,11 @@ export async function longPressText(
     page.getByRole('toolbar', { name: 'Выделенный текст' }),
   ).toBeVisible();
 }
+export async function settingsSection(page: Page, name: string) {
+  if (await page.getByLabel('Назад к настройкам').isVisible())
+    await page.getByLabel('Назад к настройкам').click();
+  await page
+    .getByRole('navigation', { name: 'Разделы настроек' })
+    .getByRole('button', { name: new RegExp(name) })
+    .click();
+}

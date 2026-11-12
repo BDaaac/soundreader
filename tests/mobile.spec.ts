@@ -31,11 +31,9 @@ for (const device of ['Pixel 7', 'iPhone 14'] as const) {
       const before = await page.getByTestId('position').textContent();
       await page.touchscreen.tap(view.width - 15, view.height * 0.65);
       await expect(page.getByTestId('position')).not.toHaveText(before!);
-      await page
-        .getByRole('button', { name: 'Оформление', exact: true })
-        .click();
-      const size = page.getByRole('slider', { name: 'Размер шрифта' });
-      await size.fill('26');
+      await openPanel(page, 'Оформление');
+      for (let i = 0; i < 6; i++)
+        await page.getByLabel('Увеличить: Размер шрифта').click();
       await expect(page.locator('.reading-settings output').first()).toHaveText(
         '26',
       );
@@ -53,13 +51,18 @@ for (const device of ['Pixel 7', 'iPhone 14'] as const) {
       await expect(page.getByTestId('position')).toContainText('Раздел 2');
       await page.touchscreen.tap(view.width - 15, view.height * 0.65);
       const saved = await page.getByTestId('position').textContent();
+      await expect
+        .poll(() => page.evaluate(() => !!history.state?.soundreaderDialog))
+        .toBe(false);
       await page.reload();
       await expect(page.getByTestId('position')).toHaveText(saved!);
       await openPanel(page, 'Сцена / Музыка');
       await expect(
         page.getByRole('dialog', { name: 'Сцена и музыка' }),
       ).toBeVisible();
-      await expect(page.getByTestId('scene-mood')).toBeVisible();
+      await expect(
+        page.getByText('Сцена ещё не проанализирована'),
+      ).toBeVisible();
       await page
         .getByRole('button', { name: 'Закрыть: Сцена и музыка' })
         .click();
@@ -128,9 +131,7 @@ test('Android back dismisses sheets before the book and landscape stays usable',
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.setViewportSize({ width: 839, height: 412 });
   await openPanel(page, 'Оформление');
-  await expect(
-    page.getByRole('slider', { name: 'Размер шрифта' }),
-  ).toBeVisible();
+  await expect(page.getByLabel('Увеличить: Размер шрифта')).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -138,10 +139,9 @@ test('Android back dismisses sheets before the book and landscape stays usable',
   ).toBe(true);
   await page.goBack();
   await page.goBack();
+  await page.goBack();
   await expect(page.getByRole('heading', { name: 'Библиотека' })).toBeVisible();
   await page.getByRole('button', { name: 'Меню книги: back' }).click();
-  await page
-    .getByRole('button', { name: 'Открыть книгу', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Читать', exact: true }).click();
   await expect(page.getByTestId('reader')).toBeVisible();
 });

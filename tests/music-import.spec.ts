@@ -51,10 +51,10 @@ for (const mode of ['zip', 'files'])
       page.getByRole('button', { name: 'Разрешить смену музыки' }),
     ).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Закрыть: Сцена и музыка' }).click();
-    await expect(page.locator('.mini-player')).toBeVisible();
-    await page.getByRole('button', { name: 'Приостановить музыку' }).click();
+    await openPanel(page, 'Сцена / Музыка');
+    await page.getByRole('button', { name: 'Пауза', exact: true }).click();
     await expect(
-      page.getByRole('button', { name: 'Продолжить музыку' }),
+      page.getByRole('button', { name: 'Включить звук' }),
     ).toBeVisible();
     await page.reload();
     await openPanel(page, 'Сцена / Музыка');
