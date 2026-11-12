@@ -34,6 +34,7 @@ export interface Collection {
   bookIds: string[];
 }
 export interface Annotation {
+  color?: 'gold' | 'green' | 'blue' | 'pink';
   id: string;
   bookId: string;
   kind: 'quote' | 'bookmark';
@@ -47,6 +48,11 @@ export interface Annotation {
   createdAt: number;
 }
 export interface Position {
+  visibleStart?: number;
+  visibleEnd?: number;
+  snippet?: string;
+  bookPage?: number;
+  bookPages?: number;
   bookId: string;
   chapter: number;
   paragraph: number;

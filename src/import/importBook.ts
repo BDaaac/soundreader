@@ -49,6 +49,13 @@ export async function importBook(file: File): Promise<Book> {
     .first();
   if (existing) {
     await repository.writeBytes(existing.id, file);
+    await db.chapters.bulkPut(
+      parsed.chapters.map((c) => ({
+        ...c,
+        id: `${existing.id}:${c.index}`,
+        bookId: existing.id,
+      })),
+    );
     if (existing.deletedAt)
       await db.books.update(existing.id, { deletedAt: undefined });
     return { ...existing, deletedAt: undefined };

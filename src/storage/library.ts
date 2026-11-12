@@ -136,6 +136,12 @@ export const library = {
 
 export function samePage(a: Position | undefined, b: Position | undefined) {
   if (!a || !b || a.chapter !== b.chapter) return false;
+  if (
+    a.visibleStart !== undefined &&
+    b.visibleStart !== undefined &&
+    b.visibleEnd !== undefined
+  )
+    return a.visibleStart >= b.visibleStart && a.visibleStart < b.visibleEnd;
   return a.cfi && b.cfi
     ? a.cfi === b.cfi
     : a.paragraph === b.paragraph && (a.offset ?? 0) === (b.offset ?? 0);

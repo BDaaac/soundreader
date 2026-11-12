@@ -67,6 +67,7 @@ const schema = z.object({
       note: z.string(),
       createdAt: z.number(),
       cfi: z.string().optional(),
+      color: z.enum(['gold', 'green', 'blue', 'pink']).optional(),
       position: position.optional(),
     }),
   ),
@@ -98,6 +99,11 @@ export async function exportBackup(includeApiKey = false) {
       format: 'soundreader-backup',
       version: 1,
     };
+    const textBooks = new Set(
+      (await db.books.filter((b) => b.format === 'txt').toArray()).map(
+        (b) => b.id,
+      ),
+    );
     for (const key of [
       'books',
       'chapters',
@@ -108,7 +114,13 @@ export async function exportBackup(includeApiKey = false) {
       'scenes',
       'settings',
     ])
-      result[key] = await db.table(key).toArray();
+      if (key === 'chapters') {
+        const chapters: unknown[] = [];
+        await db.chapters.each((c) => {
+          chapters.push(textBooks.has(c.bookId) ? c : { ...c, paragraphs: [] });
+        });
+        result[key] = chapters;
+      } else result[key] = await db.table(key).toArray();
     result.settings = (result.settings as { key: string; value: unknown }[])
       .filter((s) => portableSetting(s.key))
       .map((s) =>
@@ -116,7 +128,12 @@ export async function exportBackup(includeApiKey = false) {
           ? { ...s, value: { ...(s.value as object), apiKey: '' } }
           : s,
       );
-    return JSON.stringify(result);
+    const json = JSON.stringify(result);
+    if (new Blob([json]).size > 100_000_000)
+      throw new Error(
+        'Копия превышает 100 МБ. Уменьшите библиотеку TXT или экспортируйте её исходные файлы отдельно.',
+      );
+    return json;
   });
 }
 export async function restoreBackup(input: unknown) {
@@ -179,7 +196,13 @@ export async function restoreBackup(input: unknown) {
       'analyses',
       'scenes',
     ] as const)
-      await db.table(key).bulkPut(data[key]);
+      if (key === 'chapters') {
+        for (const c of data.chapters) {
+          const existing = await db.chapters.get(c.id);
+          if (c.paragraphs.length || !existing?.paragraphs.length)
+            await db.chapters.put(c);
+        }
+      } else await db.table(key).bulkPut(data[key]);
     for (const setting of data.settings.filter((s) => portableSetting(s.key))) {
       const value =
         setting.key === 'analysis'

@@ -59,3 +59,58 @@ test('invalid backup shape cannot write any records', async () => {
   ).rejects.toThrow();
   expect(await db.books.count()).toBe(0);
 });
+
+test('large derived chapter text is excluded while TXT and annotation colours survive backup', async () => {
+  vi.stubGlobal('localStorage', { removeItem: vi.fn() });
+  const book = {
+    id: 'epub',
+    title: 'Fixture',
+    author: '',
+    format: 'epub' as const,
+    fileName: 'fixture.epub',
+    hash: 'book',
+    importedAt: 1,
+    chapterCount: 1,
+  };
+  await db.books.bulkPut([book, { ...book, id: 'txt', format: 'txt' }]);
+  await db.chapters.bulkPut(
+    ['epub', 'txt'].map((bookId) => ({
+      id: `${bookId}:0`,
+      bookId,
+      index: 0,
+      title: 'One',
+      href: '0',
+      paragraphs: ['Text. '.repeat(10000)],
+      hash: 'chapter',
+      wordCount: 10000,
+    })),
+  );
+  await db.annotations.put({
+    id: 'quote',
+    bookId: 'epub',
+    kind: 'quote',
+    chapter: 0,
+    start: 0,
+    end: 4,
+    text: 'Text',
+    note: 'Note',
+    color: 'pink',
+    createdAt: 1,
+  });
+  const json = await exportBackup();
+  const copy = JSON.parse(json);
+  expect(
+    copy.chapters.find((c: { bookId: string }) => c.bookId === 'epub')
+      .paragraphs,
+  ).toEqual([]);
+  expect(
+    copy.chapters.find((c: { bookId: string }) => c.bookId === 'txt')
+      .paragraphs[0].length,
+  ).toBe(60000);
+  await restoreBackup(copy);
+  expect((await db.chapters.get('epub:0'))?.paragraphs[0].length).toBe(60000);
+  await Promise.all(db.tables.map((t) => t.clear()));
+  await restoreBackup(copy);
+  expect((await db.chapters.get('epub:0'))?.paragraphs).toEqual([]);
+  expect((await db.annotations.get('quote'))?.color).toBe('pink');
+});
