@@ -53,6 +53,11 @@ export function MusicPlayer({
       .filter((r) => r?.source === 'gemini')
       .map((r) => r!.data as Analysis);
   }, [chapters, model]);
+  const spine = useMemo(
+    () =>
+      chapters.map((c) => ({ href: c.href, paragraphs: c.paragraphs.length })),
+    [chapters],
+  );
   const demand = useMemo(
     () => buildDemand(book ?? { id: bookId ?? '', title: '' }, analyses ?? []),
     [book, bookId, analyses],
@@ -82,6 +87,9 @@ export function MusicPlayer({
     if (!position || !chapters[position.chapter]) return;
     music.setScene({
       bookId: position.bookId,
+      bookTitle: book?.title,
+      spine,
+      mapParagraph: position.mapParagraph,
       chapter: position.chapter,
       paragraph: position.paragraph,
       chapterWords: chapters[position.chapter].wordCount,
@@ -98,7 +106,17 @@ export function MusicPlayer({
       demand,
       palette: storedPalette,
     });
-  }, [position, chapters, scene, sceneIndex, demand, analyses, storedPalette]);
+  }, [
+    position,
+    chapters,
+    spine,
+    book?.title,
+    scene,
+    sceneIndex,
+    demand,
+    analyses,
+    storedPalette,
+  ]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (!document.hidden)
@@ -110,11 +128,73 @@ export function MusicPlayer({
     key: K,
     value: PlaybackSettings[K],
   ) => void repository.setSetting('playback', { ...playback, [key]: value });
+  if (snapshot.mapped)
+    return (
+      <section
+        className="music-player album-player"
+        aria-label="Музыкальный проигрыватель"
+      >
+        <h3>Альбом книги</h3>
+        <p className="album-scene" data-testid="album-scene">
+          <strong data-testid="album-cue">{snapshot.cue || '—'}</strong>
+          <span>{snapshot.scene}</span>
+        </p>
+        <strong data-testid="playing-track">
+          {snapshot.track || 'Трек начнётся после включения'}
+        </strong>
+        <div className="music-actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              void (snapshot.playing ? music.pause() : music.start())
+            }
+          >
+            {snapshot.playing ? 'Пауза' : 'Включить звук'}
+          </button>
+          <button
+            type="button"
+            disabled={!snapshot.playing}
+            onClick={() => void music.skipTrack()}
+          >
+            Следующий трек
+          </button>
+        </div>
+        <label>
+          Громкость
+          <input
+            aria-label="Общая громкость"
+            type="range"
+            min="0"
+            max="1"
+            step=".01"
+            value={playback.master}
+            onChange={(e) => set('master', Number(e.target.value))}
+          />
+        </label>
+        <button
+          type="button"
+          aria-pressed={snapshot.locked}
+          onClick={() => music.toggleLock()}
+        >
+          {snapshot.locked
+            ? 'Разрешить смену музыки'
+            : 'Удерживать текущий трек'}
+        </button>
+        <p role="status" data-testid="music-status">
+          {snapshot.status}
+        </p>
+      </section>
+    );
   return (
     <section className="music-player" aria-label="Музыкальный проигрыватель">
       <h3>Звучание книги</h3>
       {!snapshot.library && (
-        <p className="hint">Добавьте музыку в Настройках › Музыка.</p>
+        <p className="hint">
+          {snapshot.album
+            ? 'Альбом в Настройках › Музыка составлен для другой книги.'
+            : 'Добавьте музыку в Настройках › Музыка.'}
+        </p>
       )}
       <div className="music-actions">
         <button

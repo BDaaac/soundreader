@@ -2154,3 +2154,46 @@ button:disabled {
 .quick-settings .reading-settings > .setting-lineHeight {
   order: 6;
 }
+.reader-book-heading .now-playing {
+  display: block;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: #c9d3e1;
+  font-size: 13px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-button.music-on {
+  position: relative;
+}
+.icon-button.music-on::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.album-player .album-scene {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 0;
+}
+.album-player .album-scene span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.album-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}

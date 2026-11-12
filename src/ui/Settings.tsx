@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useDialogHistory } from './dialogHistory';
 import { MusicImport } from './MusicImport';
+import { AlbumImport } from './AlbumImport';
 import { BackupSettings } from './BackupSettings';
 import type { Book } from '../core/model';
 import type { ReadingPreferences } from './preferences';
@@ -357,15 +358,17 @@ export function Settings({
               <input
                 type="checkbox"
                 checked={sound.playing}
-                disabled={!sound.library}
+                disabled={!sound.library && !sound.album}
                 onChange={() =>
                   void (sound.playing ? music.pause() : music.start())
                 }
               />
             </label>
-            {!sound.library && (
-              <p className="hint">Сначала добавьте музыкальную библиотеку.</p>
+            {!sound.library && !sound.album && (
+              <p className="hint">Сначала добавьте альбом или библиотеку.</p>
             )}
+            <AlbumImport />
+            <h3>Библиотека для подбора по анализу</h3>
             <MusicImport />
             <p role="status">
               Треки: {musicLibrary.tracks.length} · Фон:{' '}

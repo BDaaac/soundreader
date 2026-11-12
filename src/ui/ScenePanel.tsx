@@ -1,5 +1,5 @@
 import { musicLabel } from './musicLabels';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../storage/repository';
 import type { Chapter, Position } from '../core/model';
@@ -12,6 +12,7 @@ import {
 } from '../analysis/queue';
 import { neutralAnalysis, type Analysis } from '../analysis/schema';
 import { MusicPlayer } from './MusicPlayer';
+import { music } from '../music/controller';
 const moods: Record<string, string> = {
   serene: 'Спокойствие',
   melancholic: 'Меланхолия',
@@ -43,6 +44,7 @@ export function ScenePanel({
       ((await db.settings.get('analysis'))?.value as AnalysisSettings) ??
       defaultAnalysisSettings,
   );
+  const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
   const chapter = chapters[position?.chapter ?? 0];
   const model = analysisModel(settings ?? defaultAnalysisSettings);
   const cached = useLiveQuery(
@@ -69,6 +71,22 @@ export function ScenePanel({
         (position?.paragraph ?? 0) >= s.start_paragraph &&
         (position?.paragraph ?? 0) <= s.end_paragraph,
     ) ?? shown.scenes[0];
+  // Album mode keeps one layout across chapters so the player never remounts (and pauses).
+  if (sound.mapped)
+    return (
+      <aside className="scene-panel">
+        <MusicPlayer
+          sceneIndex={0}
+          chapters={chapters}
+          position={position}
+          scene={scene}
+          model={model}
+        />
+        <button className="settings-row" onClick={() => settingsLink('music')}>
+          Настройки музыки
+        </button>
+      </aside>
+    );
   if (!analysis)
     return (
       <aside className="scene-panel">

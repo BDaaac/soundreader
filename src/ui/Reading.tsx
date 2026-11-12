@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useDialogHistory } from './dialogHistory';
 import {
@@ -39,6 +39,7 @@ import { pageKey } from '../reader/keyboard';
 import { useBookSearch } from './useBookSearch';
 import { Sheet } from './Sheet';
 import { ScenePanel } from './ScenePanel';
+import { music } from '../music/controller';
 import { ReadingSettings, useWakeLock } from './ReadingSettings';
 import type { ReadingPreferences } from './preferences';
 
@@ -149,6 +150,7 @@ export function Reading({
     }
   };
   const [chrome, setChrome] = useState(false);
+  const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
   useDialogHistory(chrome, () => setChrome(false));
   const [panel, setPanel] = useState<
     'toc' | 'style' | 'search' | 'more' | 'scene' | 'speech' | undefined
@@ -535,8 +537,13 @@ export function Reading({
                 <Settings2 aria-hidden="true" />
               </button>
               <button
-                className="icon-button"
+                className={`icon-button ${sound.playing ? 'music-on' : ''}`}
                 aria-label="Сцена / Музыка"
+                title={
+                  sound.track
+                    ? [sound.track, sound.cue].filter(Boolean).join(' · ')
+                    : undefined
+                }
                 onClick={() => setPanel('scene')}
               >
                 <Music2 aria-hidden="true" />
@@ -558,6 +565,17 @@ export function Reading({
                   стр. {(position?.page ?? 0) + 1} / {position?.pages ?? 1}
                 </span>
               </div>
+              {sound.playing && sound.track && (
+                <button
+                  type="button"
+                  className="now-playing"
+                  data-testid="now-playing"
+                  onClick={() => setPanel('scene')}
+                >
+                  ♪ {sound.track}
+                  {sound.cue && ` · ${sound.cue}`}
+                </button>
+              )}
             </div>
             <div className="brightness-row">
               <Sun aria-hidden="true" />
