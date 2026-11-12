@@ -33,8 +33,18 @@ export async function parseBook(
   format: Format,
   fileName: string,
 ): Promise<ParsedBook> {
+  if (format === 'fb2.zip') {
+    const entries = unzipSync(bytes, {
+      filter: (e) => /\.fb2$/i.test(e.name) && e.originalSize < 100_000_000,
+    });
+    const entry = Object.values(entries)[0];
+    if (!entry) throw new Error('В архиве не найден FB2.');
+    const parsed = await parseBook(entry, 'fb2', fileName);
+    return parsed;
+  }
   let title = fileName.replace(/\.[^.]+$/, ''),
     author = '';
+  let series: string | undefined;
   const raw: { title: string; href: string; paragraphs: string[] }[] = [];
   if (format === 'txt')
     raw.push(
@@ -57,6 +67,14 @@ export async function parseBook(
     const opf = xml(read(opfPath));
     title = txt(opf, 'title') || title;
     author = txt(opf, 'creator');
+    series =
+      all(opf, 'meta')
+        .find((el) => el.getAttribute('name') === 'calibre:series')
+        ?.getAttribute('content') ??
+      all(opf, 'meta').find(
+        (el) => el.getAttribute('property') === 'belongs-to-collection',
+      )?.textContent ??
+      undefined;
     const items = all(opf, 'item');
     const toc = new Map<string, string>();
     const nav = items.find((e) =>
@@ -105,6 +123,7 @@ export async function parseBook(
   } else {
     const doc = xml(decodeText(bytes));
     title = txt(doc, 'book-title') || title;
+    series = all(doc, 'sequence')[0]?.getAttribute('name') ?? undefined;
     author = all(doc, 'author')
       .slice(0, 1)
       .map((e) =>
@@ -137,6 +156,7 @@ export async function parseBook(
   return {
     title,
     author,
+    series,
     chapters,
     hash: await hash(chapters.map((c) => c.hash).join('\n')),
   };

@@ -1,4 +1,5 @@
-export type Format = 'epub' | 'fb2' | 'txt';
+export type Format =
+  'epub' | 'fb2' | 'txt' | 'mobi' | 'azw3' | 'cbz' | 'fb2.zip';
 export interface Chapter {
   id: string;
   bookId: string;
@@ -18,6 +19,32 @@ export interface Book {
   hash: string;
   importedAt: number;
   chapterCount: number;
+  fileSize?: number;
+  series?: string;
+  favourite?: boolean;
+  planned?: boolean;
+  deletedAt?: number;
+  readingSeconds?: number;
+  readingSessions?: number;
+  pagesRead?: number;
+}
+export interface Collection {
+  id: string;
+  name: string;
+  bookIds: string[];
+}
+export interface Annotation {
+  id: string;
+  bookId: string;
+  kind: 'quote' | 'bookmark';
+  chapter: number;
+  cfi?: string;
+  start: number;
+  end: number;
+  text: string;
+  note: string;
+  position?: Position;
+  createdAt: number;
 }
 export interface Position {
   bookId: string;
@@ -37,4 +64,5 @@ export interface ParsedBook {
   author: string;
   chapters: Omit<Chapter, 'id' | 'bookId'>[];
   hash: string;
+  series?: string;
 }
