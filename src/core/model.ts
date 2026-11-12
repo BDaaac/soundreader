@@ -56,6 +56,8 @@ export interface Position {
   bookId: string;
   chapter: number;
   paragraph: number;
+  /** Index among leaf `<p>` blocks (the OST map unit); EPUB/FB2 only. */
+  mapParagraph?: number;
   offset?: number;
   navigation?: boolean;
   cfi?: string;

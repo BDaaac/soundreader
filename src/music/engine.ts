@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { AmbientTrack, LibraryTrack } from './contract';
-import type { LocalLibraryAudioSource } from './library';
+/** Anything that can read an audio file by library-relative path. */
+export interface AudioFiles {
+  read(path: string): Promise<Blob>;
+}
 export const playbackSchema = z.object({
   master: z.number().min(0).max(1).default(0.6),
   bgm: z.number().min(0).max(1).default(0.8),
@@ -42,7 +45,7 @@ export class AudioEngine {
       0,
     );
   }
-  private async buffer(path: string, library: LocalLibraryAudioSource) {
+  private async buffer(path: string, library: AudioFiles) {
     const cached = this.buffers.get(path);
     if (cached) return cached;
     const existing = this.pending.get(path);
@@ -70,10 +73,7 @@ export class AudioEngine {
       if (this.pending.get(path) === promise) this.pending.delete(path);
     }
   }
-  async prepare(
-    track: LibraryTrack | undefined,
-    library: LocalLibraryAudioSource,
-  ) {
+  async prepare(track: LibraryTrack | undefined, library: AudioFiles) {
     if (track && track.duration <= 180 && this.context)
       await this.buffer(track.path, library);
   }
@@ -110,7 +110,7 @@ export class AudioEngine {
   async transition(
     bus: Bus,
     track: LibraryTrack | AmbientTrack | undefined,
-    library: LocalLibraryAudioSource,
+    library: AudioFiles,
     seconds: number,
   ) {
     const epoch = ++this.epochs[bus];
@@ -243,6 +243,28 @@ export class AudioEngine {
     }
     incoming?.gain.gain.setValueCurveAtTime(fadeIn, now, seconds);
     this.current[bus] = incoming;
+  }
+  /** Play a short non-looping cue once over the music bus, dipping the current track. */
+  async stinger(track: LibraryTrack, library: AudioFiles, dip = 0.3) {
+    if (!this.context || !this.buses) return 0;
+    const buffer = await this.buffer(track.path, library);
+    const now = this.context.currentTime;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.buses.bgm);
+    const voice: Voice = { source, gain: this.context.createGain() };
+    this.all.add(voice);
+    source.onended = () => {
+      source.disconnect();
+      this.all.delete(voice);
+    };
+    source.start(now);
+    const current = this.current.bgm?.gain.gain;
+    if (current) {
+      current.cancelAndHoldAtTime(now);
+      current.setTargetAtTime(current.value * dip, now, 0.08);
+    }
+    return buffer.duration;
   }
   stop() {
     this.epochs.bgm++;

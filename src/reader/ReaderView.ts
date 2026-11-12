@@ -8,6 +8,7 @@ import {
   speechHighlight,
 } from './annotations';
 import { normalize, textBlocks } from '../core/text';
+import { mapParagraphIndex } from '../music/ost';
 import { db, repository } from '../storage/repository';
 export type Theme = 'light' | 'dark' | 'sepia' | 'black';
 import type { ReadingPreferences } from '../ui/preferences';
@@ -261,11 +262,13 @@ export class FoliateReader implements ReaderView {
       const doc = range?.startContainer.ownerDocument;
       const blocks = doc ? textBlocks(doc.body) : [];
       let paragraph: number;
+      let block: number;
       let offset = 0;
       const containing = blocks.findIndex(
         (el) => range && el.contains(range.startContainer),
       );
       if (containing >= 0) {
+        block = containing;
         const prefix = doc!.createRange();
         prefix.selectNodeContents(blocks[containing]);
         prefix.setEnd(range.startContainer, range.startOffset);
@@ -284,7 +287,7 @@ export class FoliateReader implements ReaderView {
                 : 0;
       } else {
         const visible = blocks.findIndex((el) => range?.intersectsNode(el));
-        paragraph = Math.max(0, visible);
+        paragraph = block = Math.max(0, visible);
       }
       previousParagraph = paragraph;
       previousChapter = chapter;
@@ -292,6 +295,7 @@ export class FoliateReader implements ReaderView {
         bookId: book.id,
         chapter,
         paragraph,
+        mapParagraph: mapParagraphIndex(blocks, block),
         offset,
         visibleStart:
           range && doc ? rangeOffsets(doc.body, range).start : undefined,
