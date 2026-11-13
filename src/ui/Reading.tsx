@@ -35,7 +35,7 @@ import {
   type ReaderView,
 } from '../reader/ReaderView';
 import { bindReadingGestures } from '../reader/gestures';
-import { pageKey } from '../reader/keyboard';
+import { pageKey, volumeKeyDirection } from '../reader/keyboard';
 import { useBookSearch } from './useBookSearch';
 import { Sheet } from './Sheet';
 import { ScenePanel } from './ScenePanel';
@@ -65,6 +65,11 @@ export function Reading({
   const [ready, setReady] = useState(false);
   const [selection, setSelection] = useState<TextSelection>();
   const [note, setNote] = useState<string>();
+  const [footnote, setFootnote] = useState<{
+    title: string;
+    text: string;
+    href?: string;
+  }>();
   const [notice, setNotice] = useState('');
   const [color, setColor] = useState<'gold' | 'green' | 'blue' | 'pink'>(
     'gold',
@@ -88,8 +93,22 @@ export function Reading({
     const node = host.current!;
     const selected = (event: Event) =>
       setSelection((event as CustomEvent<TextSelection>).detail);
+    const onFootnote = (event: Event) =>
+      setFootnote(
+        (
+          event as CustomEvent<{
+            title: string;
+            text: string;
+            href?: string;
+          }>
+        ).detail,
+      );
     node.addEventListener('reading-selection', selected);
-    return () => node.removeEventListener('reading-selection', selected);
+    node.addEventListener('reading-footnote', onFootnote);
+    return () => {
+      node.removeEventListener('reading-selection', selected);
+      node.removeEventListener('reading-footnote', onFootnote);
+    };
   }, []);
   useEffect(() => {
     let lastActivity = Date.now();
@@ -284,6 +303,52 @@ export function Reading({
   };
   const actionRef = useRef(action);
   actionRef.current = action;
+  const [speechActive, setSpeechActive] = useState(false);
+  const modalOpen = Boolean(panel || note !== undefined || footnote);
+  useEffect(() => {
+    const active = (prefs.volumeKeys ?? true) && !modalOpen && !speechActive;
+    document.documentElement.dataset.volumePaging = active ? 'true' : 'false';
+    const native = (
+      window as unknown as {
+        SoundReaderNative?: { setVolumePaging?: (v: boolean) => void };
+      }
+    ).SoundReaderNative;
+    native?.setVolumePaging?.(active);
+    return () => {
+      document.documentElement.dataset.volumePaging = 'false';
+      native?.setVolumePaging?.(false);
+    };
+  }, [prefs.volumeKeys, modalOpen, speechActive]);
+  useEffect(() => {
+    const opts = {
+      volumeKeys: prefs.volumeKeys ?? true,
+      invertVolumeKeys: prefs.invertVolumeKeys ?? false,
+      modalOpen,
+      speechActive,
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const direction = pageKey(e, opts);
+      if (direction) {
+        e.preventDefault();
+        actionRef.current(direction);
+      }
+    };
+    const onVolumeEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      const direction = volumeKeyDirection(detail, opts);
+      if (direction) {
+        e.preventDefault();
+        actionRef.current(direction);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('soundreader:volumekey', onVolumeEvent);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('soundreader:volumekey', onVolumeEvent);
+    };
+  }, [prefs.volumeKeys, prefs.invertVolumeKeys, modalOpen, speechActive]);
   const jump = (index: number) => {
     setReturnTo(position);
     void adapter.current
@@ -315,8 +380,12 @@ export function Reading({
     <main
       className={`reading theme-${prefs.theme} ${chrome ? 'chrome-visible' : ''}`}
       onKeyDown={(e) => {
-        if (panel) return;
-        const direction = pageKey(e.nativeEvent);
+        if (e.nativeEvent.defaultPrevented || modalOpen) return;
+        const direction = pageKey(e.nativeEvent, {
+          volumeKeys: prefs.volumeKeys ?? true,
+          invertVolumeKeys: prefs.invertVolumeKeys ?? false,
+          modalOpen,
+        });
         if (direction) {
           e.preventDefault();
           action(direction);
@@ -465,6 +534,11 @@ export function Reading({
           <button onClick={() => void saveQuote()}>
             Сохранить цитату и заметку
           </button>
+        </Sheet>
+      )}
+      {footnote !== undefined && (
+        <Sheet title={footnote.title} close={() => setFootnote(undefined)}>
+          <p className="footnote-popup-body">{footnote.text}</p>
         </Sheet>
       )}
       <button
@@ -815,6 +889,7 @@ export function Reading({
       )}
       <ReadAloud
         onStart={() => setChrome(false)}
+        onActiveChange={setSpeechActive}
         chapters={chapters}
         position={position}
         reader={adapter.current}

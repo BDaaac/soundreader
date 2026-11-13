@@ -14,6 +14,12 @@ export type Theme = 'light' | 'dark' | 'sepia' | 'black';
 import type { ReadingPreferences } from '../ui/preferences';
 import { readerFontCSS } from './fonts';
 import { bindReadingGestures } from './gestures';
+import {
+  buildReaderStyles,
+  extractFootnoteText,
+  isFootnoteLink,
+  prepareDocumentTypography,
+} from './typography';
 export interface ReaderView {
   open(
     host: HTMLElement,
@@ -41,6 +47,7 @@ export interface ReaderView {
 }
 interface FoliateBook {
   sections: { load: () => Promise<string> | string }[];
+  metadata?: { language?: string | string[] };
   destroy?: () => void;
 }
 interface FoliateElement extends HTMLElement {
@@ -58,7 +65,8 @@ interface FoliateElement extends HTMLElement {
   getSectionFractions(): number[];
   close(): void;
   renderer: HTMLElement & {
-    setStyles?(css: string): void;
+    setStyles?(css: string | [string, string]): void;
+    render?(): void;
     page: number;
     pages: number;
   };
@@ -132,6 +140,9 @@ export class FoliateReader implements ReaderView {
     );
   }
   private lastStyle = '';
+  private currentPrefs?: ReadingPreferences;
+  private currentFontSize = 20;
+  private currentTheme: Theme = 'sepia';
   private motion = matchMedia('(prefers-reduced-motion: reduce)');
   private updateMotion = () =>
     this.view?.renderer.toggleAttribute('animated', !this.motion.matches);
@@ -161,6 +172,8 @@ export class FoliateReader implements ReaderView {
       parsed.destroy?.();
       return;
     }
+    const rawLang = parsed.metadata?.language;
+    const bookLang = Array.isArray(rawLang) ? rawLang[0] : rawLang;
     // Upstream enables iframe scripts for WebKit. Sanitize before navigation and enforce a document CSP.
     for (const section of parsed.sections) {
       const load = section.load.bind(section);
@@ -187,6 +200,7 @@ export class FoliateReader implements ReaderView {
               /^\s*(javascript|vbscript):/i.test(attr.value)
             )
               el.removeAttribute(attr.name);
+        prepareDocumentTypography(doc, bookLang);
         const meta = doc.createElementNS(
           'http://www.w3.org/1999/xhtml',
           'meta',
@@ -216,11 +230,35 @@ export class FoliateReader implements ReaderView {
     this.view = view;
     host.replaceChildren(view);
     view.addEventListener('external-link', (e) => e.preventDefault());
+    view.addEventListener('link', (e) => {
+      const detail = (e as CustomEvent<{ a?: Element; href?: string }>).detail;
+      const a = detail?.a;
+      const href = detail?.href ?? a?.getAttribute('href') ?? '';
+      if (!a || !href || !isFootnoteLink(a)) return;
+      const ownerDoc = a.ownerDocument;
+      let note = ownerDoc
+        ? extractFootnoteText(ownerDoc, href, a.textContent ?? '')
+        : null;
+      if (!note) {
+        for (const doc of this.documents.keys()) {
+          note = extractFootnoteText(doc, href, a.textContent ?? '');
+          if (note) break;
+        }
+      }
+      if (note) {
+        e.preventDefault();
+        host.dispatchEvent(
+          new CustomEvent('reading-footnote', {
+            detail: { title: note.title, text: note.text, href },
+          }),
+        );
+      }
+    });
     view.addEventListener('load', (event) => {
       const { doc, index } = (
         event as CustomEvent<{ doc: Document; index: number }>
       ).detail;
-      doc.documentElement.lang ||= 'ru';
+      prepareDocumentTypography(doc, bookLang);
       for (const previous of this.documents.keys()) {
         if (!previous.defaultView?.frameElement?.isConnected) {
           this.unbind.get(previous)?.forEach((fn) => fn());
@@ -237,7 +275,7 @@ export class FoliateReader implements ReaderView {
       ]);
       highlightQuotes(doc.body, this.annotations, index);
       doc.addEventListener('keydown', (key) => {
-        const direction = pageKey(key);
+        const direction = pageKey(key, this.currentPrefs);
         if (direction) {
           key.preventDefault();
           void this[direction]().catch(() => {});
@@ -321,6 +359,7 @@ export class FoliateReader implements ReaderView {
     view.renderer.setAttribute('max-column-count', '1');
     view.renderer.setAttribute('max-inline-size', '720px');
     view.renderer.setAttribute('margin', '24px');
+    this.applyStyle(this.currentFontSize, this.currentTheme, this.currentPrefs);
     await view.init(
       position?.cfi ? { lastLocation: position.cfi } : { showTextStart: true },
     );
@@ -354,32 +393,55 @@ export class FoliateReader implements ReaderView {
     return this.view?.getSectionFractions() ?? [];
   }
   style(fontSize: number, theme: Theme, prefs?: ReadingPreferences) {
+    this.currentFontSize = fontSize;
+    this.currentTheme = theme;
+    this.currentPrefs = prefs ? { ...prefs, font: fontSize, theme } : undefined;
     const signature = JSON.stringify([fontSize, theme, prefs]);
     if (signature === this.lastStyle) return;
     this.lastStyle = signature;
+    this.applyStyle(fontSize, theme, prefs);
+  }
+  private applyStyle(
+    fontSize: number,
+    theme: Theme,
+    prefs?: ReadingPreferences,
+  ) {
+    if (!this.view) return;
     const [bg, fg] = colors[theme];
-    this.view?.renderer.setAttribute(
-      'max-column-count',
-      prefs?.spread ? '2' : '1',
+    this.view.style.background = bg;
+    this.view.style.color = fg;
+    const spread = Boolean(prefs?.spread);
+    this.view.renderer.setAttribute('max-column-count', spread ? '2' : '1');
+    this.view.renderer.setAttribute(
+      'max-inline-size',
+      spread ? '400px' : '720px',
     );
-    this.view?.renderer.setAttribute('margin', `${prefs?.margin ?? 24}px`);
-    this.view?.renderer.setAttribute(
+    const rawMargin = prefs?.margin ?? 16;
+    const verticalMargin = Math.max(10, rawMargin);
+    const horizontalMargin = spread
+      ? Math.max(18, rawMargin)
+      : Math.max(8, rawMargin);
+    this.view.renderer.setAttribute('margin', `${verticalMargin}px`);
+    this.view.renderer.setAttribute(
       'flow',
       prefs?.mode === 'scroll' ? 'scrolled' : 'paginated',
     );
-    const width = this.view?.clientWidth ?? 412;
-    const gutter = (prefs?.margin ?? 24) * 2;
-    this.view?.renderer.setAttribute(
+    const width = this.view.clientWidth || 412;
+    const gutter = horizontalMargin * 2;
+    this.view.renderer.setAttribute(
       'gap',
       `${(gutter / (width + gutter)) * 100}%`,
     );
-    this.view?.renderer.toggleAttribute(
+    this.view.renderer.toggleAttribute(
       'animated',
       !matchMedia('(prefers-reduced-motion: reduce)').matches,
     );
-    this.view?.renderer.setStyles?.(
-      `${readerFontCSS}${quoteCSS}html,body{background:${bg}!important;color:${fg}!important}body{margin:0!important;font-family:"${prefs?.family ?? 'PT Serif'}",serif!important;font-weight:${prefs?.weight ?? 400}!important;font-size:${fontSize}px!important;line-height:${prefs?.lineHeight ?? 1.2}!important}p{margin-block:0!important;text-indent:1em;text-align:${prefs?.align ?? 'justify'}!important;hyphens:${prefs?.hyphenate ? 'auto' : 'none'}!important}h1,h2,h3{text-align:center!important;font-size:1.2em!important;line-height:1.2!important;margin-block:1em!important}a{color:inherit!important}`,
-    );
+    const [beforeCSS, afterCSS] = buildReaderStyles(fontSize, theme, prefs);
+    this.view.renderer.setStyles?.([
+      `${readerFontCSS}${beforeCSS}`,
+      `${quoteCSS}${afterCSS}`,
+    ]);
+    this.view.renderer.render?.();
   }
   destroy() {
     this.disposed = true;

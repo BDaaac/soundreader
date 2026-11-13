@@ -1,5 +1,46 @@
 # SoundReader handoff
 
+## Reader comfort: volume-key paging, 9–40 px font range, book typography (2026-11-13)
+
+- **Volume-button paging (`src/reader/keyboard.ts`, `src/ui/Reading.tsx`, `src/reader/ReaderView.ts`, `src/ui/ReadingSettings.tsx`, [VOLUME_KEYS.md](VOLUME_KEYS.md)):**
+  - Added reading settings **«Листать кнопками громкости»** (`volumeKeys`, default `true`) and **«Инвертировать»** (`invertVolumeKeys`, default `false`).
+  - `pageKey` (shared by the host `window` and same-origin EPUB/FB2 iframes) maps `AudioVolumeDown` / `VolumeDown` → `next` and `AudioVolumeUp` / `VolumeUp` → `prev` (swapped when `invertVolumeKeys` is on).
+  - `preventDefault()` is called only while the reader screen is open, `volumeKeys` is enabled, no modal sheet/dialog (`dialog[open]`) or interactive input has focus, and read-aloud (`ReadAloud` / `.speech-bar`) is not active (when read-aloud is active, volume buttons adjust audio volume as expected).
+  - Added `window` listener for `CustomEvent('soundreader:volumekey', { detail })` and `document.documentElement.dataset.volumePaging` / `window.SoundReaderNative?.setVolumePaging(active)` synchronization for the Capacitor Android wrapper documented in [VOLUME_KEYS.md](VOLUME_KEYS.md).
+- **Font sizes & margins (`src/ui/ReadingSettings.tsx`, `src/storage/backup.ts`, `src/reader/ReaderView.ts`, `src/reader/TextReader.ts`):**
+  - Expanded font-size stepper range from `14–34` px to **`9–40` px** (step `1`, default `20`).
+  - Margins stepper supports **`0–48` px** (step `2`, default `16`) and is accessible in both quick settings (`Оформление`) and full settings, with a safe minimum horizontal/vertical gutter so `margin = 0` never clips edge glyphs or overlaps `.quiet-progress`.
+  - Added quick line-height preset buttons (`120%`, `135%`, `150%`) alongside the fine stepper (`100%–200%`, step `5%`).
+  - Calling `view.renderer.render()` on style updates ensures immediate page-count recomputation at sizes `9`, `12`, and `40`, and `max-inline-size` adapts (`400px` when `spread` is enabled) so 2-column landscape works on phone viewports. Fixed `TextReader` `columnGap` so large margins never bleed adjacent columns.
+- **Book typography (`src/reader/typography.ts`, [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)):**
+  - Adapted two-stage `[beforeStyle, afterStyle]` stylesheet injection, FB2 epigraph/poem/stanza rules, and `epub:type` / DPUB-ARIA `doc-noteref` footnote detection from **foliate-js** (`paginator.js`, `reader.js`, `fb2.js`, `footnotes.js` — MIT License, Copyright (c) 2023 John Factotum; notice preserved in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and file header).
+  - Informed numeric defaults (without copying code) from **KOReader** (`data/epub.css`, AGPL-3.0) and **Readest** (`style.ts`, AGPL-3.0):
+    - `widows: 2; orphans: 2` on paragraphs/lists/blockquotes and `break-inside: avoid; break-after: avoid-column` on headings and scene breaks;
+    - Russian hyphenation (`lang` and `xml:lang` resolved from EPUB metadata with Cyrillic text detection and `'ru'` fallback so `hyphens: auto` works in Chrome Android even on mislabelled `'en'` Russian EPUBs) with `hyphenate-limit-chars: 6 3 2` (`-webkit-hyphenate-limit-before: 3`, `-webkit-hyphenate-limit-after: 2`, `hyphenate-limit-lines: 2`);
+    - `text-indent: 1.25em` with `text-indent: 0` on the first paragraph after headings (`h1`–`h6`), scene breaks (`p.scene-break`), images (`p.image-block`), blockquotes, and epigraphs;
+    - In-place detection of scene-break paragraphs (`***`, `* * *`, `...`, `…`, `— — —`) styled centered with muted tone and `letter-spacing: 0.25em` without adding/removing DOM nodes (preserving 100% paragraph-index parity with OST scene maps, CFIs, and TTS);
+    - Preserved publisher heading hierarchy (`h1`–`h6`), inline bold/italic (`strong`, `b`, `em`, `i`), epigraphs/poems, and non-inflating superscripts (`sup, sub { font-size: 0.72em; line-height: 0 }`);
+    - `text-rendering: optimizeLegibility`, `font-kerning: normal`, `font-variant-ligatures: common-ligatures contextual`, responsive media (`max-width: 100%`, `object-fit: contain`), and in-place footnote popup sheet («Сноска») on clicking footnote references.
+- **Verification:** all seven checks pass (`typecheck`, `lint`, `format:check`, `test`, `build`, `test:e2e`, `test:e2e:prod`) under `E2E.lock` with `--workers=1`. Pixel 7 before/after screenshots on `Passivki.epub` at font sizes `12`, `16`, and `20` were captured and inspected locally in `.local/comfort/` (not committed).
+
+### Как пользоваться новыми настройками чтения и кнопками громкости (для пользователя)
+
+1. **Мелкий и крупный шрифт (9–40 пкс), поля и интервал:**
+   - В открытой книге коснитесь центра экрана → нажмите иконку шестерёнки (**«Оформление»**).
+   - В блоке **«Размер шрифта»** теперь можно уменьшать шрифт вплоть до **9 пкс** (и увеличивать до **40 пкс**) с шагом 1 пкс. Количество страниц главы пересчитывается сразу.
+   - В блоке **«Межстрочный интервал»** появились быстрые кнопки **120%**, **135%**, **150%** (плюс точная подстройка кнопками `−` / `+`).
+   - Прокрутите шторку чуть ниже до блока **«Поля»** — можно выставить компактные поля от **0 до 48 пкс** с шагом 2 пкс (даже при `0` остаётся минимальный защитный отступ, чтобы буквы не обрезались у края экрана).
+2. **Книжная вёрстка и сноски:**
+   - Первый абзац сразу после заголовка главы или разделителя сцен (`***`, `...`) теперь идёт без абзацного отступа, а остальные абзацы — с аккуратной красной строкой (`1.25em`).
+   - Разделители сцен (`***`, `...`) выравниваются по центру, сохраняются курсив, полужирный текст, эпиграфы и стихи.
+   - Включены правильные русские переносы слов (даже если в метаданных книги ошибочно указан английский язык) и защита от одиночных висячих строк вверху и внизу страницы.
+   - Нажатие на сноску (`[1]`, `*`) открывает компактную шторку с текстом примечания внизу экрана, не уводя вас со страницы.
+3. **Листание кнопками громкости (`+` / `−`):**
+   - В настройках чтения (**«Оформление»** или **Настройки › Чтение**) включён по умолчанию тумблер **«Листать кнопками громкости»** и добавлен переключатель **«Инвертировать»**.
+   - По умолчанию: **Громкость −** листает **вперёд**, **Громкость +** — **назад**. При включённой опции «Инвертировать» — наоборот.
+   - Когда запущена озвучка вслух (**«Слушать»**) или открыта любая шторка настроек/оглавления, перехват автоматически отключается, чтобы кнопки громкости регулировали громкость речи.
+   - **Важная особенность Chrome на Android:** мобильный браузер Chrome (включая установленную из браузера PWA) перехватывает физические боковые качельки громкости телефона на уровне системы Android для изменения громкости медиа и не передаёт их веб-странице. В чистом браузере сразу работают Bluetooth-пульт/кольцо-кликер или внешние кнопки, а для работы физических боковых кнопок самого телефона без системного ползунка громкости подготовлен минимальный рецепт APK-обёртки на Capacitor Android в файле [`docs/VOLUME_KEYS.md`](VOLUME_KEYS.md) (веб-часть уже слушает событие `soundreader:volumekey`).
+
 ## OST album playback by scene map (2026-11-13)
 
 The reader now plays the user's own OST album by its explicit scene→track map (`soundreader-ost-map/1`) instead of the analysis matcher; the matcher stays as fallback. Implemented by a Claude worker (Codex had no model access).

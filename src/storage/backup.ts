@@ -142,7 +142,7 @@ export async function restoreBackup(input: unknown) {
   for (const setting of data.settings) {
     if (setting.key === 'reader')
       z.object({
-        font: z.number().min(14).max(34).optional(),
+        font: z.number().min(9).max(40).optional(),
         theme: z.enum(['light', 'sepia', 'dark', 'black']).optional(),
         lineHeight: z.number().min(1).max(3).optional(),
         margin: z.number().min(0).max(48).optional(),
@@ -152,6 +152,10 @@ export async function restoreBackup(input: unknown) {
         mode: z.enum(['pages', 'scroll']).optional(),
         weight: z.number().min(400).max(700).optional(),
         hyphenate: z.boolean().optional(),
+        spread: z.boolean().optional(),
+        volumeKeys: z.boolean().optional(),
+        invertVolumeKeys: z.boolean().optional(),
+        letterSpacing: z.number().min(-0.05).max(0.2).optional(),
       }).parse(setting.value);
     if (setting.key === 'analysis')
       z.object({

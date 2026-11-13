@@ -114,9 +114,9 @@ export function ReadingSettings({
           </fieldset>
           {(
             [
-              ['font', 'Размер шрифта', 14, 34, 1],
-              ['lineHeight', 'Межстрочный интервал', 1, 2, 0.1],
-              ['margin', 'Поля', 0, 48, 4],
+              ['font', 'Размер шрифта', 9, 40, 1],
+              ['lineHeight', 'Межстрочный интервал', 1, 2, 0.05],
+              ['margin', 'Поля', 0, 48, 2],
             ] as const
           ).map(([key, label, min, max, step]) => (
             <fieldset className={`setting-card setting-${key}`} key={key}>
@@ -131,7 +131,7 @@ export function ReadingSettings({
                       ...value,
                       [key]: Math.max(
                         min,
-                        Number((value[key] - step).toFixed(1)),
+                        Number((value[key] - step).toFixed(2)),
                       ),
                     })
                   }
@@ -152,7 +152,7 @@ export function ReadingSettings({
                       ...value,
                       [key]: Math.min(
                         max,
-                        Number((value[key] + step).toFixed(1)),
+                        Number((value[key] + step).toFixed(2)),
                       ),
                     })
                   }
@@ -160,6 +160,30 @@ export function ReadingSettings({
                   +
                 </button>
               </div>
+              {key === 'lineHeight' && (
+                <div
+                  className="segmented line-height-presets"
+                  role="group"
+                  aria-label="Быстрый выбор интервала"
+                >
+                  {(
+                    [
+                      [1.2, '120%'],
+                      [1.35, '135%'],
+                      [1.5, '150%'],
+                    ] as const
+                  ).map(([preset, text]) => (
+                    <button
+                      type="button"
+                      key={preset}
+                      aria-pressed={Math.abs(value.lineHeight - preset) < 0.03}
+                      onClick={() => change({ ...value, lineHeight: preset })}
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              )}
             </fieldset>
           ))}
           <label className="setting-card">
@@ -233,6 +257,27 @@ export function ReadingSettings({
               type="checkbox"
               checked={value.wake}
               onChange={(e) => change({ ...value, wake: e.target.checked })}
+            />
+          </label>
+          <label className="switch-row setting-card">
+            <span>Листать кнопками громкости</span>
+            <input
+              type="checkbox"
+              checked={value.volumeKeys ?? true}
+              onChange={(e) =>
+                change({ ...value, volumeKeys: e.target.checked })
+              }
+            />
+          </label>
+          <label className="switch-row setting-card">
+            <span>Инвертировать</span>
+            <input
+              type="checkbox"
+              disabled={value.volumeKeys === false}
+              checked={value.invertVolumeKeys ?? false}
+              onChange={(e) =>
+                change({ ...value, invertVolumeKeys: e.target.checked })
+              }
             />
           </label>
           {status && (
