@@ -147,3 +147,14 @@ it('propagates storage failures and aborts unfinished writes', async () => {
   ).rejects.toThrow('quota');
   expect(aborted).toBe(true);
 });
+
+it('accepts Windows archives that store backslash separators but still rejects traversal', async () => {
+  const ok = zipSync({ 'tracks\\a.ogg': strToU8('a') });
+  expect([...(await zipFiles(new File([ok], 'win.zip'))).keys()]).toEqual([
+    'tracks/a.ogg',
+  ]);
+  const bad = zipSync({ '..\\evil': strToU8('x') });
+  await expect(zipFiles(new File([bad], 'bad.zip'))).rejects.toThrow(
+    'недопустимые',
+  );
+});

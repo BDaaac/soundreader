@@ -98,7 +98,7 @@ export async function streamMusicZip(
   let total = 0;
   let failure: unknown;
   const unzip = new Unzip((entry) => {
-    const path = normalizePath(entry.name);
+    const path = normalizePath(entry.name.replaceAll('\\', '/'));
     if (!safePath(path.replace(/\/$/, '')) || names.has(path)) {
       failure = new Error('В архиве одинаковые имена или недопустимые пути.');
       return;
