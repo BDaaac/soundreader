@@ -94,42 +94,61 @@ const withLock = <T>(work: () => Promise<T>) =>
     : work();
 
 /** First ZIP pass keeps only the manifests; audio sizes are counted, never buffered. */
-async function inspectZip(file: File) {
+async function inspectZip(
+  file: File,
+  onProgress?: (done: number, total: number) => void,
+) {
   const entries = new Map<string, Blob>();
-  await streamMusicZip(file, async (path) => {
-    const manifest = manifestName.test(path);
-    let size = 0;
-    const chunks: Uint8Array<ArrayBuffer>[] = [];
-    return {
-      write: async (data) => {
-        size += data.length;
-        if (manifest) {
-          if (size > MANIFEST_BYTES)
-            throw new Error('Файл карты или библиотеки больше 8 МБ.');
-          chunks.push(data);
-        }
-      },
-      close: async () => {
-        entries.set(
-          path,
-          manifest ? new Blob(chunks) : new Blob(size ? ['x'] : []),
-        );
-      },
-      abort: async () => {},
-    };
-  });
+  await streamMusicZip(
+    file,
+    async (path) => {
+      const manifest = manifestName.test(path);
+      let size = 0;
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
+      return {
+        write: async (data) => {
+          size += data.length;
+          if (manifest) {
+            if (size > MANIFEST_BYTES)
+              throw new Error('Файл карты или библиотеки больше 8 МБ.');
+            chunks.push(data);
+          }
+        },
+        close: async () => {
+          entries.set(
+            path,
+            manifest ? new Blob(chunks) : new Blob(size ? ['x'] : []),
+          );
+        },
+        abort: async () => {},
+      };
+    },
+    onProgress,
+  );
   return entries;
 }
 
 /** Import an album folder (webkitdirectory), loose files, or a ZIP into OPFS. */
-export function importAlbum(files: File[]) {
+export type ImportProgress = {
+  phase: 'read' | 'write';
+  done: number;
+  total: number;
+};
+export function importAlbum(
+  files: File[],
+  onProgress?: (progress: ImportProgress) => void,
+) {
   return withLock(async () => {
     const zip =
       files.length === 1 && /\.zip$/i.test(files[0].name)
         ? files[0]
         : undefined;
     const entries = new Map<string, Blob>();
-    if (zip) for (const [p, b] of await inspectZip(zip)) entries.set(p, b);
+    if (zip)
+      for (const [p, b] of await inspectZip(zip, (done, total) =>
+        onProgress?.({ phase: 'read', done, total }),
+      ))
+        entries.set(p, b);
     else
       for (const file of files) {
         const path = normalize(file.webkitRelativePath || file.name);
@@ -156,25 +175,38 @@ export function importAlbum(files: File[]) {
         const destinations = new Map<string, string[]>();
         for (const [dest, source] of parsed.sources)
           destinations.set(source, [...(destinations.get(source) ?? []), dest]);
-        await streamMusicZip(zip, async (source) => {
-          const writers = await Promise.all(
-            (destinations.get(source) ?? []).map((p) => writerAt(dir, p)),
-          );
-          return {
-            write: async (data) => {
-              for (const w of writers) await w.write(data);
-            },
-            close: async () => {
-              for (const w of writers) await w.close();
-            },
-            abort: async () => {
-              await Promise.allSettled(writers.map((w) => w.abort()));
-            },
-          };
-        });
-      } else
-        for (const [dest, source] of parsed.sources)
+        await streamMusicZip(
+          zip,
+          async (source) => {
+            const writers = await Promise.all(
+              (destinations.get(source) ?? []).map((p) => writerAt(dir, p)),
+            );
+            return {
+              write: async (data) => {
+                for (const w of writers) await w.write(data);
+              },
+              close: async () => {
+                for (const w of writers) await w.close();
+              },
+              abort: async () => {
+                await Promise.allSettled(writers.map((w) => w.abort()));
+              },
+            };
+          },
+          (done, total) => onProgress?.({ phase: 'write', done, total }),
+        );
+      } else {
+        let done = 0;
+        const total = [...parsed.sources.values()].reduce(
+          (n, source) => n + (entries.get(source)?.size ?? 0),
+          0,
+        );
+        for (const [dest, source] of parsed.sources) {
           await write(dest, entries.get(source)!);
+          done += entries.get(source)!.size;
+          onProgress?.({ phase: 'write', done, total });
+        }
+      }
       await db.transaction('rw', db.settings, () =>
         repository.setSetting('ostRoot', dir),
       );

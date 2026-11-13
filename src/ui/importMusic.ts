@@ -3,6 +3,7 @@ import { ambientLibrarySchema, librarySchema } from '../music/contract';
 import { db, repository } from '../storage/repository';
 
 const MAX_BYTES = 1024 * 1024 * 1024;
+const ZIP_CHUNK = 256 * 1024;
 const safePath = (path: string) =>
   !path.startsWith('/') &&
   !path.includes('\\') &&
@@ -82,10 +83,11 @@ type Sink = {
   close: () => Promise<void>;
   abort: () => Promise<void>;
 };
-/** A 16 KiB compressed input window, with write backpressure after every push. */
+/** A 256 KiB compressed input window, with write backpressure after every push. */
 export async function streamMusicZip(
   file: File,
   open: (path: string) => Promise<Sink>,
+  onProgress?: (readBytes: number, totalBytes: number) => void,
 ) {
   if (file.size > MAX_BYTES)
     throw new Error('Архив больше 1 ГБ. Выберите отдельные файлы.');
@@ -141,11 +143,14 @@ export async function streamMusicZip(
   unzip.register(UnzipInflate);
   try {
     // Blob slices bound input even when a browser stream yields very large chunks.
-    for (let offset = 0; offset < file.size; offset += 16384) {
+    for (let offset = 0; offset < file.size; offset += ZIP_CHUNK) {
       unzip.push(
-        new Uint8Array(await file.slice(offset, offset + 16384).arrayBuffer()),
+        new Uint8Array(
+          await file.slice(offset, offset + ZIP_CHUNK).arrayBuffer(),
+        ),
         false,
       );
+      onProgress?.(Math.min(offset + ZIP_CHUNK, file.size), file.size);
       await Promise.all(streams.map((s) => s.pending));
       if (failure) throw failure;
     }

@@ -158,3 +158,22 @@ it('accepts Windows archives that store backslash separators but still rejects t
     'недопустимые',
   );
 });
+
+it('reports compressed-input progress up to the archive size', async () => {
+  const data = zipSync({ a: new Uint8Array(600 * 1024).fill(7) });
+  const seen: number[] = [];
+  await streamMusicZip(
+    new File([data], 'p.zip'),
+    async () => ({
+      write: async () => {},
+      close: async () => {},
+      abort: async () => {},
+    }),
+    (done, total) => {
+      expect(total).toBe(data.length);
+      seen.push(done);
+    },
+  );
+  expect(seen.at(-1)).toBe(data.length);
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+});
