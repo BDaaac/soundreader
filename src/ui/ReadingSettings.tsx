@@ -44,17 +44,42 @@ export function ReadingSettings({
   value,
   change,
   status,
+  themesOnly = false,
 }: {
   value: ReadingPreferences;
   change: (v: ReadingPreferences) => void;
   status: string;
+  themesOnly?: boolean;
 }) {
   return (
     <div className="reading-settings">
-      <fieldset className="theme-options">
-        <legend>Тема</legend>
+      {!themesOnly && (
+        <fieldset className="setting-card">
+          <legend>Листать страницы</legend>
+          <div className="segmented">
+            {(
+              [
+                ['pages', 'Горизонтально'],
+                ['scroll', 'Вертикально'],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                type="button"
+                key={mode}
+                aria-pressed={value.mode === mode}
+                onClick={() => change({ ...value, mode })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <fieldset className="setting-card theme-options">
+        <legend>Цветовая схема</legend>
         {Object.entries(themeNames).map(([key, name]) => (
           <button
+            type="button"
             key={key}
             className={`swatch theme-${key}`}
             aria-pressed={value.theme === key}
@@ -67,78 +92,163 @@ export function ReadingSettings({
           </button>
         ))}
       </fieldset>
-      <label>
-        Шрифт
-        <select
-          value={value.family}
-          onChange={(e) =>
-            change({
-              ...value,
-              family: e.target.value as ReadingPreferences['family'],
-            })
-          }
-        >
-          {['PT Serif', 'Literata', 'Golos Text'].map((name) => (
-            <option key={name}>{name}</option>
+      {!themesOnly && (
+        <>
+          <fieldset className="setting-card">
+            <legend>Шрифт</legend>
+            <div className="font-options">
+              {(['PT Serif', 'Literata', 'Golos Text'] as const).map(
+                (family) => (
+                  <button
+                    type="button"
+                    key={family}
+                    style={{ fontFamily: family }}
+                    aria-pressed={value.family === family}
+                    onClick={() => change({ ...value, family })}
+                  >
+                    {family}
+                  </button>
+                ),
+              )}
+            </div>
+          </fieldset>
+          {(
+            [
+              ['font', 'Размер шрифта', 14, 34, 1],
+              ['lineHeight', 'Межстрочный интервал', 1, 2, 0.1],
+              ['margin', 'Поля', 0, 48, 4],
+            ] as const
+          ).map(([key, label, min, max, step]) => (
+            <fieldset className={`setting-card setting-${key}`} key={key}>
+              <legend>{label}</legend>
+              <div className="reading-stepper">
+                <button
+                  type="button"
+                  aria-label={`Уменьшить: ${label}`}
+                  disabled={value[key] <= min}
+                  onClick={() =>
+                    change({
+                      ...value,
+                      [key]: Math.max(
+                        min,
+                        Number((value[key] - step).toFixed(1)),
+                      ),
+                    })
+                  }
+                >
+                  −
+                </button>
+                <output aria-label={label}>
+                  {key === 'lineHeight'
+                    ? `${Math.round(value[key] * 100)}%`
+                    : value[key]}
+                </output>
+                <button
+                  type="button"
+                  aria-label={`Увеличить: ${label}`}
+                  disabled={value[key] >= max}
+                  onClick={() =>
+                    change({
+                      ...value,
+                      [key]: Math.min(
+                        max,
+                        Number((value[key] + step).toFixed(1)),
+                      ),
+                    })
+                  }
+                >
+                  +
+                </button>
+              </div>
+            </fieldset>
           ))}
-        </select>
-      </label>
-      {(
-        [
-          ['font', 'Размер шрифта', 14, 34, 1],
-          ['lineHeight', 'Межстрочный интервал', 1.4, 2, 0.1],
-          ['margin', 'Поля', 16, 48, 4],
-        ] as const
-      ).map(([key, label, min, max, step]) => (
-        <label key={key}>
-          {label}
-          <output>{value[key]}</output>
-          <input
-            aria-label={label}
-            type="range"
-            min={min}
-            max={max}
-            step={step}
-            value={value[key]}
-            onChange={(e) =>
-              change({ ...value, [key]: Number(e.target.value) })
-            }
-          />
-        </label>
-      ))}
-      <label>
-        Выравнивание
-        <select
-          value={value.align}
-          onChange={(e) =>
-            change({
-              ...value,
-              align: e.target.value as ReadingPreferences['align'],
-            })
-          }
-        >
-          <option value="left">По левому краю</option>
-          <option value="justify">По ширине</option>
-        </select>
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={value.wake}
-          onChange={(e) => change({ ...value, wake: e.target.checked })}
-        />
-        Не выключать экран
-      </label>
-      {status && (
-        <p role="status" className="hint">
-          {status}
-        </p>
+          <label className="setting-card">
+            Толщина шрифта
+            <input
+              aria-label="Толщина шрифта"
+              type="range"
+              min="400"
+              max="700"
+              step="100"
+              value={value.weight}
+              onChange={(e) =>
+                change({ ...value, weight: Number(e.target.value) })
+              }
+            />
+            <span className="weight-caption">
+              Тоньше <span>Толще</span>
+            </span>
+          </label>
+          <fieldset className="setting-card">
+            <legend>Выравнивание</legend>
+            <div className="segmented">
+              {(
+                [
+                  ['left', 'По левому краю'],
+                  ['justify', 'По ширине'],
+                ] as const
+              ).map(([align, label]) => (
+                <button
+                  type="button"
+                  key={align}
+                  aria-pressed={value.align === align}
+                  onClick={() => change({ ...value, align })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <label className="switch-row">
+              <span>Переносы слов</span>
+              <input
+                type="checkbox"
+                checked={value.hyphenate}
+                onChange={(e) =>
+                  change({ ...value, hyphenate: e.target.checked })
+                }
+              />
+            </label>
+          </fieldset>
+          <label className="switch-row setting-card">
+            <span>Две страницы в альбомной ориентации</span>
+            <input
+              type="checkbox"
+              checked={value.spread ?? false}
+              onChange={(e) => change({ ...value, spread: e.target.checked })}
+            />
+          </label>
+          <label className="switch-row setting-card">
+            <span>Поля страницы</span>
+            <input
+              type="checkbox"
+              checked={value.margin > 0}
+              onChange={(e) =>
+                change({ ...value, margin: e.target.checked ? 16 : 0 })
+              }
+            />
+          </label>
+          <label className="switch-row setting-card">
+            <span>Не выключать экран</span>
+            <input
+              type="checkbox"
+              checked={value.wake}
+              onChange={(e) => change({ ...value, wake: e.target.checked })}
+            />
+          </label>
+          {status && (
+            <p role="status" className="hint">
+              {status}
+            </p>
+          )}
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => change({ ...readingDefaults, theme: value.theme })}
+          >
+            Сбросить оформление
+          </button>
+        </>
       )}
-      <button
-        onClick={() => change({ ...readingDefaults, theme: value.theme })}
-      >
-        Сбросить оформление
-      </button>
     </div>
   );
 }

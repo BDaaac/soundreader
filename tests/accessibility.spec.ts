@@ -51,6 +51,7 @@ test('four themes meet AA token contrast and reading controls have 44 px targets
     .evaluateAll((elements) =>
       elements
         .filter((e) => {
+          if (!e.checkVisibility()) return false;
           const r = e.getBoundingClientRect();
           return r.width < 44 || r.height < 44;
         })

@@ -1,3 +1,4 @@
+import { chapterCount } from './numberLabels';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import type { Chapter } from '../core/model';
 export function Contents({
@@ -47,7 +48,7 @@ export function Contents({
           placeholder="Название главы…"
         />
       </label>
-      <p className="hint">{rows.length} глав</p>
+      <p className="hint">{chapterCount(rows.length)}</p>
       <div
         ref={ref}
         className="toc-scroll"

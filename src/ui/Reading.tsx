@@ -1,4 +1,22 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useDialogHistory } from './dialogHistory';
+import {
+  Bookmark,
+  Settings2,
+  Volume2,
+  Copy,
+  Quote,
+  Pencil,
+  Share2,
+  X,
+  RotateCw,
+  ChevronDown,
+} from 'lucide-react';
+import { library, samePage } from '../storage/library';
+import type { TextSelection } from '../reader/annotations';
+import { BookPanel } from './BookPanel';
+import { ReadAloud } from './ReadAloud';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -6,10 +24,7 @@ import {
   List,
   MoreVertical,
   Music2,
-  Pause,
-  Play,
   Search,
-  SkipForward,
   Sun,
 } from 'lucide-react';
 import type { Book, Chapter, Position } from '../core/model';
@@ -18,15 +33,13 @@ import {
   FoliateReader,
   TextReader,
   type ReaderView,
-  type Theme,
 } from '../reader/ReaderView';
 import { bindReadingGestures } from '../reader/gestures';
 import { pageKey } from '../reader/keyboard';
-import { music } from '../music/controller';
 import { useBookSearch } from './useBookSearch';
-import { Contents } from './Contents';
 import { Sheet } from './Sheet';
 import { ScenePanel } from './ScenePanel';
+import { music } from '../music/controller';
 import { ReadingSettings, useWakeLock } from './ReadingSettings';
 import type { ReadingPreferences } from './preferences';
 
@@ -41,7 +54,7 @@ export function Reading({
   book: Book;
   onError: (s: string) => void;
   home: () => void;
-  settings: () => void;
+  settings: (section?: string) => void;
   prefs: ReadingPreferences;
   change: (p: ReadingPreferences) => void;
 }) {
@@ -50,9 +63,97 @@ export function Reading({
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [position, setPosition] = useState<Position>();
   const [ready, setReady] = useState(false);
+  const [selection, setSelection] = useState<TextSelection>();
+  const [note, setNote] = useState<string>();
+  const [notice, setNotice] = useState('');
+  const [color, setColor] = useState<'gold' | 'green' | 'blue' | 'pink'>(
+    'gold',
+  );
+  const [brightness, setBrightness] = useState(1);
+  const [brightnessOpen, setBrightnessOpen] = useState(true);
+  const [returnTo, setReturnTo] = useState<Position>();
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const annotations = useLiveQuery(
+    () => db.annotations.where('bookId').equals(book.id).toArray(),
+    [book.id],
+  );
+  useEffect(() => {
+    if (ready) adapter.current?.setAnnotations(annotations ?? []);
+  }, [annotations, ready]);
+  useEffect(() => {
+    const node = host.current!;
+    const selected = (event: Event) =>
+      setSelection((event as CustomEvent<TextSelection>).detail);
+    node.addEventListener('reading-selection', selected);
+    return () => node.removeEventListener('reading-selection', selected);
+  }, []);
+  useEffect(() => {
+    let lastActivity = Date.now();
+    const active = () => {
+      lastActivity = Date.now();
+    };
+    const timer = setInterval(() => {
+      if (!document.hidden && Date.now() - lastActivity < 120000)
+        void db.books
+          .where('id')
+          .equals(book.id)
+          .modify((b) => {
+            b.readingSeconds = (b.readingSeconds ?? 0) + 15;
+          });
+    }, 15000);
+    host.current?.addEventListener('reading-gesture', active);
+    const node = host.current;
+    return () => {
+      clearInterval(timer);
+      node?.removeEventListener('reading-gesture', active);
+    };
+  }, [book.id]);
+  const saveQuote = async () => {
+    if (!selection) return;
+    try {
+      const { rect: _rect, ...anchor } = selection;
+      void _rect;
+      await library.quote({
+        ...anchor,
+        color,
+        bookId: book.id,
+        note: note ?? '',
+      });
+      adapter.current?.clearSelection();
+      setSelection(undefined);
+      setNote(undefined);
+      setNotice('Цитата сохранена');
+    } catch {
+      onError('Не удалось сохранить цитату.');
+    }
+  };
+  const copySelection = async (share = false) => {
+    if (!selection) return;
+    try {
+      if (share && navigator.share)
+        await navigator.share({ title: book.title, text: selection.text });
+      else {
+        await navigator.clipboard.writeText(selection.text);
+        setNotice('Текст скопирован');
+      }
+      setSelection(undefined);
+      adapter.current?.clearSelection();
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError'))
+        onError(
+          'Не удалось поделиться текстом. Используйте меню выделения браузера.',
+        );
+    }
+  };
   const [chrome, setChrome] = useState(false);
+  const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
+  useDialogHistory(chrome, () => setChrome(false));
   const [panel, setPanel] = useState<
-    'toc' | 'style' | 'search' | 'more' | 'scene' | undefined
+    'toc' | 'style' | 'search' | 'more' | 'scene' | 'speech' | undefined
   >();
   const [query, setQuery] = useState('');
   const { results, searching } = useBookSearch(
@@ -62,7 +163,7 @@ export function Reading({
   );
   const [seek, setSeek] = useState<number>();
   const initialPrefs = useRef(prefs);
-  const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
+  const lastPage = useRef<string | undefined>(undefined);
   const wakeStatus = useWakeLock(prefs.wake);
   const current = chapters[position?.chapter ?? 0];
   const percent = Math.round(
@@ -89,6 +190,15 @@ export function Reading({
       await reader.open(host.current!, book, cs, pos, (p) => {
         if (cancelled) return;
         setPosition(p);
+        const pageKey = `${p.chapter}:${p.page ?? p.paragraph}`;
+        if (lastPage.current && lastPage.current !== pageKey && !p.navigation)
+          void db.books
+            .where('id')
+            .equals(book.id)
+            .modify((b) => {
+              b.pagesRead = (b.pagesRead ?? 0) + 1;
+            });
+        lastPage.current = pageKey;
         if (
           (p.fraction ?? 0) >= 0.995 ||
           (p.chapter === cs.length - 1 &&
@@ -117,7 +227,17 @@ export function Reading({
         initialPrefs.current.theme,
         initialPrefs.current,
       );
+      if (book.fileSize === undefined)
+        void repository
+          .readBytes(book)
+          .then((file) => db.books.update(book.id, { fileSize: file.size }));
       setReady(true);
+      void db.books
+        .where('id')
+        .equals(book.id)
+        .modify((b) => {
+          b.readingSessions = (b.readingSessions ?? 0) + 1;
+        });
     })().catch(() =>
       onError(
         'Не удалось открыть книгу. Проверьте доступ к локальному хранилищу.',
@@ -156,17 +276,8 @@ export function Reading({
     };
   }, [onError]);
   const action = (direction: 'next' | 'prev') => {
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-      host.current?.animate(
-        [
-          {
-            opacity: 0.65,
-            transform: `translateX(${direction === 'next' ? 5 : -5}px)`,
-          },
-          { opacity: 1, transform: 'translateX(0)' },
-        ],
-        { duration: 160 },
-      );
+    setSelection(undefined);
+    setChrome(false);
     void adapter.current?.[direction]().catch(() =>
       onError('Не удалось перелистнуть страницу.'),
     );
@@ -174,15 +285,32 @@ export function Reading({
   const actionRef = useRef(action);
   actionRef.current = action;
   const jump = (index: number) => {
+    setReturnTo(position);
     void adapter.current
       ?.goTo(index)
       .catch(() => onError('Не удалось открыть главу.'));
     setPanel(undefined);
   };
-  const cycleTheme = () => {
-    const themes: Theme[] = ['light', 'sepia', 'dark', 'black'];
-    change({ ...prefs, theme: themes[(themes.indexOf(prefs.theme) + 1) % 4] });
+  const seekTo = (fraction: number) => {
+    setReturnTo(position);
+    void adapter.current?.goToFraction(fraction);
+    setSeek(undefined);
+    setChrome(false);
   };
+  const chapterTicks = chapters.filter(
+    (_, i) => i % Math.max(1, Math.ceil(chapters.length / 100)) === 0,
+  );
+  const chapterFractions = adapter.current?.chapterFractions() ?? [];
+  const seekChapter =
+    seek === undefined
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            chapters.length - 1,
+            chapterFractions.findLastIndex((f) => f <= seek),
+          ),
+        );
   return (
     <main
       className={`reading theme-${prefs.theme} ${chrome ? 'chrome-visible' : ''}`}
@@ -203,6 +331,7 @@ export function Reading({
         className="reader-host"
         id="reader-text"
         ref={host}
+        style={{ filter: `brightness(${brightness})` }}
         tabIndex={0}
         data-testid="reader"
         aria-label="Текст книги"
@@ -211,6 +340,132 @@ export function Reading({
         <p className="reading-loading" role="status">
           Открываем книгу…
         </p>
+      )}
+      {ready && chrome && (
+        <button
+          className={`bookmark-ribbon ${chrome ? 'with-chrome' : ''}`}
+          aria-label="Закладка на странице"
+          aria-pressed={
+            annotations?.some(
+              (a) => a.kind === 'bookmark' && samePage(a.position, position),
+            ) ?? false
+          }
+          onClick={() => {
+            if (position)
+              void library
+                .bookmark(
+                  position,
+                  position.snippet ||
+                    current?.paragraphs[position.paragraph]?.slice(
+                      position.offset ?? 0,
+                      (position.offset ?? 0) + 120,
+                    ) ||
+                    current?.title ||
+                    book.title,
+                )
+                .catch(() => onError('Не удалось сохранить закладку.'));
+          }}
+        >
+          <Bookmark aria-hidden="true" />
+        </button>
+      )}
+      {selection && (
+        <div
+          className="selection-toolbar"
+          style={{
+            top: Math.max(
+              8,
+              Math.min(
+                innerHeight - 150,
+                (selection.rect?.top ?? 180) > innerHeight * 0.25
+                  ? (selection.rect?.top ?? 180) - 142
+                  : (selection.rect?.bottom ?? 180) + 12,
+              ),
+            ),
+            left: Math.max(
+              8,
+              Math.min(innerWidth - 360, selection.rect?.left ?? 8),
+            ),
+          }}
+          role="toolbar"
+          aria-label="Выделенный текст"
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          <button onClick={() => void copySelection()}>
+            <Copy aria-hidden="true" />
+            Копировать
+          </button>
+          <button onClick={() => void saveQuote()}>
+            <Quote aria-hidden="true" />
+            Цитата
+          </button>
+          <button onClick={() => setNote('')}>
+            <Pencil aria-hidden="true" />
+            Заметка
+          </button>
+          <button onClick={() => void copySelection(true)}>
+            <Share2 aria-hidden="true" />
+            Поделиться
+          </button>
+          <button
+            aria-label="Закрыть выделение"
+            onClick={() => {
+              setSelection(undefined);
+              adapter.current?.clearSelection();
+            }}
+          >
+            <X aria-hidden="true" />
+          </button>
+          <div className="highlight-colors" aria-label="Цвет цитаты">
+            {(
+              [
+                ['gold', 'Золотой'],
+                ['green', 'Зелёный'],
+                ['blue', 'Голубой'],
+                ['pink', 'Розовый'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                className={`highlight-color ${key}`}
+                key={key}
+                aria-label={label}
+                aria-pressed={color === key}
+                onClick={() => setColor(key)}
+              />
+            ))}
+            <button
+              aria-label="Найти выделенное в книге"
+              onClick={() => {
+                setQuery(selection.text);
+                setPanel('search');
+                setSelection(undefined);
+              }}
+            >
+              <Search aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+      {notice && (
+        <output
+          className="reader-notice"
+          role="status"
+          onClick={() => setNotice('')}
+        >
+          {notice}
+        </output>
+      )}
+      {note !== undefined && (
+        <Sheet title="Заметка к цитате" close={() => setNote(undefined)}>
+          <blockquote>{selection?.text}</blockquote>
+          <label>
+            Заметка
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <button onClick={() => void saveQuote()}>
+            Сохранить цитату и заметку
+          </button>
+        </Sheet>
       )}
       <button
         className="edge-control edge-prev"
@@ -235,60 +490,193 @@ export function Reading({
       <button
         className="reader-access"
         aria-label="Показать панели чтения"
-        onClick={() => setChrome((v) => !v)}
+        onClick={(e) => {
+          setChrome((v) => !v);
+          e.currentTarget.blur();
+        }}
       >
         Панели чтения
       </button>
       {chrome && (
         <>
           <header className="reader-top">
-            <button
-              className="icon-button"
-              aria-label="В библиотеку"
-              onClick={home}
-            >
-              <ArrowLeft aria-hidden="true" />
-            </button>
-            <div>
-              <strong>{book.title}</strong>
-              <small>{current?.title}</small>
+            <div className="reader-tools">
+              <button
+                className="icon-button"
+                aria-label="В библиотеку"
+                onClick={home}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </button>
+              <button
+                className="icon-button"
+                aria-label="Слушать"
+                onClick={() => setPanel('speech')}
+              >
+                <Volume2 aria-hidden="true" />
+              </button>
+              <button
+                className="icon-button"
+                aria-label="Поиск в книге"
+                onClick={() => setPanel('search')}
+              >
+                <Search aria-hidden="true" />
+              </button>
+              <button
+                className="icon-button"
+                aria-label="Оглавление"
+                onClick={() => setPanel('toc')}
+              >
+                <List aria-hidden="true" />
+              </button>
+              <button
+                className="icon-button"
+                aria-label="Оформление"
+                onClick={() => setPanel('style')}
+              >
+                <Settings2 aria-hidden="true" />
+              </button>
+              <button
+                className={`icon-button ${sound.playing ? 'music-on' : ''}`}
+                aria-label="Сцена / Музыка"
+                title={
+                  sound.track
+                    ? [sound.track, sound.cue].filter(Boolean).join(' · ')
+                    : undefined
+                }
+                onClick={() => setPanel('scene')}
+              >
+                <Music2 aria-hidden="true" />
+              </button>
+              <button
+                className="icon-button"
+                aria-label="Меню чтения"
+                onClick={() => setPanel('more')}
+              >
+                <MoreVertical aria-hidden="true" />
+              </button>
             </div>
-            <button
-              className="icon-button"
-              aria-label="Поиск в книге"
-              onClick={() => setPanel('search')}
-            >
-              <Search aria-hidden="true" />
-            </button>
-            <button
-              className="icon-button"
-              aria-label="Меню чтения"
-              onClick={() => setPanel('more')}
-            >
-              <MoreVertical aria-hidden="true" />
-            </button>
+            <div className="reader-book-heading">
+              <strong>{book.title}</strong>
+              <span>{book.author || 'Неизвестен'}</span>
+              <div>
+                <small>{current?.title}</small>
+                <span>
+                  стр. {(position?.page ?? 0) + 1} / {position?.pages ?? 1}
+                </span>
+              </div>
+              {sound.playing && sound.track && (
+                <button
+                  type="button"
+                  className="now-playing"
+                  data-testid="now-playing"
+                  onClick={() => setPanel('scene')}
+                >
+                  ♪ {sound.track}
+                  {sound.cue && ` · ${sound.cue}`}
+                </button>
+              )}
+            </div>
+            <div className="brightness-row">
+              <Sun aria-hidden="true" />
+              {brightnessOpen && (
+                <input
+                  aria-label="Яркость страницы"
+                  type="range"
+                  min="0.35"
+                  max="1"
+                  step="0.05"
+                  value={brightness}
+                  onChange={(e) => setBrightness(Number(e.target.value))}
+                />
+              )}
+              <button
+                className="icon-button"
+                aria-label="Свернуть яркость"
+                onClick={() => setBrightnessOpen(!brightnessOpen)}
+              >
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </div>
           </header>
           <footer className="reader-bottom">
+            {returnTo && (
+              <div className="return-position">
+                <button
+                  onClick={() => {
+                    void adapter.current?.jumpTo({
+                      id: 'return',
+                      bookId: book.id,
+                      chapter: returnTo.chapter,
+                      kind: 'bookmark',
+                      start: 0,
+                      end: 0,
+                      text: '',
+                      note: '',
+                      createdAt: 0,
+                      position: returnTo,
+                      cfi: returnTo.cfi,
+                    });
+                    setReturnTo(undefined);
+                    setChrome(false);
+                  }}
+                >
+                  ‹ На прежнее место
+                </button>
+                <button onClick={() => setReturnTo(undefined)}>Очистить</button>
+              </div>
+            )}
             <div className="progress-caption">
-              <span>
-                {seek === undefined ? current?.title : chapters[seek]?.title}
-              </span>
               <strong>
-                {seek === undefined
-                  ? percent
-                  : Math.round((seek / Math.max(1, chapters.length - 1)) * 100)}
-                %
+                {position?.bookPages
+                  ? `≈ ${(position.bookPage ?? 0) + 1} из ${position.bookPages}`
+                  : `${(position?.page ?? 0) + 1} из ${position?.pages ?? 1} в главе`}
               </strong>
+              <span>
+                {seek === undefined ? percent : Math.round(seek * 100)}%
+              </span>
+              <button
+                className="icon-button"
+                aria-label="Зафиксировать ориентацию"
+                onClick={() => {
+                  void (async () => {
+                    try {
+                      await document.documentElement.requestFullscreen();
+                      await (
+                        screen.orientation as ScreenOrientation & {
+                          lock: (mode: string) => Promise<void>;
+                        }
+                      ).lock(
+                        screen.orientation.type.startsWith('landscape')
+                          ? 'landscape'
+                          : 'portrait',
+                      );
+                    } catch {
+                      setNotice(
+                        'Браузер не поддерживает фиксацию ориентации. Используйте системную настройку.',
+                      );
+                    }
+                  })();
+                }}
+              >
+                <RotateCw aria-hidden="true" />
+              </button>
             </div>
+            {seek !== undefined && (
+              <p className="seek-preview">
+                {chapters[seekChapter]?.title} · {Math.round(seek * 100)}%
+              </p>
+            )}
             <input
               aria-label="Положение в книге"
               type="range"
               min="0"
-              max={Math.max(0, chapters.length - 1)}
-              value={seek ?? position?.chapter ?? 0}
+              max="1"
+              step="0.001"
+              value={seek ?? position?.fraction ?? 0}
               onChange={(e) => setSeek(Number(e.target.value))}
               onPointerUp={(e) => {
-                jump(Number(e.currentTarget.value));
+                seekTo(Number(e.currentTarget.value));
                 setSeek(undefined);
               }}
               onKeyUp={(e) => {
@@ -302,30 +690,22 @@ export function Reading({
                     'PageDown',
                   ].includes(e.key)
                 ) {
-                  jump(Number(e.currentTarget.value));
+                  seekTo(Number(e.currentTarget.value));
                   setSeek(undefined);
                 }
               }}
               onPointerCancel={() => setSeek(undefined)}
             />
-            <nav aria-label="Панели чтения">
-              <button onClick={() => setPanel('toc')}>
-                <List aria-hidden="true" />
-                <span>Оглавление</span>
-              </button>
-              <button aria-label="Оформление" onClick={() => setPanel('style')}>
-                <span className="aa">Аа</span>
-                <span>Оформление</span>
-              </button>
-              <button onClick={cycleTheme}>
-                <Sun aria-hidden="true" />
-                <span>Тема</span>
-              </button>
-              <button onClick={() => setPanel('scene')}>
-                <Music2 aria-hidden="true" />
-                <span>Сцена / Музыка</span>
-              </button>
-            </nav>
+            <div className="chapter-ticks" aria-hidden="true">
+              {chapterTicks.map((c) => (
+                <i
+                  key={c.id}
+                  style={{
+                    left: `${(chapterFractions[c.index] ?? c.index / chapters.length) * 100}%`,
+                  }}
+                />
+              ))}
+            </div>
           </footer>
         </>
       )}
@@ -338,59 +718,51 @@ export function Reading({
         </span>
         <span>{percent}%</span>
       </output>
-      <div className="reading-status">
-        <span>{current?.title}</span>
-        <span>
-          {position?.page !== undefined
-            ? `${position.page + 1} / ${position.pages ?? 1}`
-            : '…'}
-        </span>
-        <span>{percent}%</span>
-      </div>
-      {sound.track && (
-        <div className={`mini-player ${chrome ? 'above-toolbar' : ''}`}>
-          <button
-            className="mini-title"
-            onClick={() => setPanel('scene')}
-            aria-label={`Сцена и музыка: ${sound.track}`}
-          >
-            <Music2 size={18} aria-hidden="true" />
-            <span>{sound.track}</span>
-          </button>
-          <button
-            className="icon-button"
-            aria-label={
-              sound.playing ? 'Приостановить музыку' : 'Продолжить музыку'
-            }
-            onClick={() => void (sound.playing ? music.pause() : music.start())}
-          >
-            {sound.playing ? (
-              <Pause aria-hidden="true" />
-            ) : (
-              <Play aria-hidden="true" />
-            )}
-          </button>
-          <button
-            className="icon-button"
-            aria-label="Следующий трек"
-            onClick={() => void music.resetTrack()}
-          >
-            <SkipForward aria-hidden="true" />
-          </button>
+      {!chrome && (
+        <div className="quiet-progress" aria-hidden="true">
+          <span style={{ width: `${percent}%` }} />
+          {chapterTicks.map((c) => (
+            <i
+              key={c.id}
+              style={{
+                left: `${(chapterFractions[c.index] ?? c.index / chapters.length) * 100}%`,
+              }}
+            />
+          ))}
         </div>
       )}
       {panel === 'toc' && (
-        <Sheet title="Оглавление" close={() => setPanel(undefined)} full>
-          <Contents
+        <Sheet title={book.title} close={() => setPanel(undefined)} full>
+          <BookPanel
             chapters={chapters}
             current={position?.chapter ?? 0}
             jump={jump}
+            go={(annotation) => {
+              void adapter.current
+                ?.jumpTo(annotation)
+                .catch(() =>
+                  onError('Не удалось перейти к сохранённому месту.'),
+                );
+              setPanel(undefined);
+            }}
           />
         </Sheet>
       )}
       {panel === 'style' && (
-        <Sheet title="Оформление" close={() => setPanel(undefined)}>
+        <Sheet
+          className="quick-settings"
+          title="Оформление"
+          close={() => setPanel(undefined)}
+        >
           <ReadingSettings value={prefs} change={change} status={wakeStatus} />
+          <button
+            onClick={() => {
+              setPanel(undefined);
+              settings();
+            }}
+          >
+            Общие настройки
+          </button>
         </Sheet>
       )}
       {panel === 'more' && (
@@ -398,6 +770,7 @@ export function Reading({
           <div className="menu-actions">
             <button onClick={() => setPanel('toc')}>Оглавление</button>
             <button onClick={() => setPanel('search')}>Поиск в книге</button>
+            <button onClick={() => setPanel('speech')}>Чтение вслух</button>
             <button
               onClick={() => {
                 setPanel(undefined);
@@ -440,12 +813,29 @@ export function Reading({
           ))}
         </Sheet>
       )}
+      <ReadAloud
+        onStart={() => setChrome(false)}
+        chapters={chapters}
+        position={position}
+        reader={adapter.current}
+        open={panel === 'speech'}
+        close={() => setPanel(undefined)}
+        reopen={() => setPanel('speech')}
+        chrome={chrome}
+      />
       <Sheet
         title="Сцена и музыка"
         open={panel === 'scene'}
         close={() => setPanel(undefined)}
       >
-        <ScenePanel chapters={chapters} position={position} />
+        <ScenePanel
+          chapters={chapters}
+          position={position}
+          settingsLink={(section) => {
+            setPanel(undefined);
+            settings(section);
+          }}
+        />
       </Sheet>
     </main>
   );

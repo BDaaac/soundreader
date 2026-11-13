@@ -9,15 +9,20 @@ export function Sheet({
   close,
   children,
   full = false,
+  drawer = false,
+  className = '',
 }: {
   title: string;
   open?: boolean;
   close: () => void;
   children: ReactNode;
   full?: boolean;
+  drawer?: boolean;
+  className?: string;
 }) {
   useDialogHistory(open, close);
   const ref = useRef<HTMLDialogElement>(null);
+  const drag = useRef<number | undefined>(undefined);
   useEffect(() => {
     const dialog = ref.current!;
     if (!open) {
@@ -34,7 +39,7 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className={`sheet ${full ? 'full-sheet' : ''}`}
+      className={`sheet ${className} ${full ? 'full-sheet' : ''} ${drawer ? 'navigation-drawer' : ''}`}
       aria-label={title}
       onCancel={close}
       onClick={(e) => {
@@ -49,7 +54,28 @@ export function Sheet({
           close();
       }}
     >
-      <header className="sheet-heading">
+      <header
+        className="sheet-heading"
+        onPointerDown={(e) => {
+          if (
+            e.pointerType === 'touch' &&
+            !full &&
+            !drawer &&
+            !className.includes('quick-settings')
+          ) {
+            drag.current = e.clientY;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        }}
+        onPointerUp={(e) => {
+          if (drag.current !== undefined && e.clientY - drag.current > 60)
+            close();
+          drag.current = undefined;
+        }}
+        onPointerCancel={() => {
+          drag.current = undefined;
+        }}
+      >
         <h2>{title}</h2>
         <button
           className="icon-button"

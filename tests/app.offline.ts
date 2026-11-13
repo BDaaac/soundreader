@@ -40,3 +40,43 @@ test('production PWA reads an imported EPUB after an offline reload', async ({
     .click();
   await expect(page.getByTestId('position')).toContainText('Раздел 2');
 });
+
+test('installed-app share target stores and opens a book; manifest advertises formats', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const manifest = await (
+    await page.request.get('/manifest.webmanifest')
+  ).json();
+  expect(manifest.share_target.method).toBe('POST');
+  expect(manifest.file_handlers[0].accept['application/epub+zip']).toEqual([
+    '.epub',
+  ]);
+  const url = await page.evaluate(async () => {
+    const form = new FormData();
+    form.append(
+      'book',
+      new File(
+        ['Глава 1\n\nВымышленная книга из меню поделиться.'],
+        'shared.txt',
+        { type: 'text/plain' },
+      ),
+    );
+    const response = await fetch('/share-book', { method: 'POST', body: form });
+    return response.url;
+  });
+  await page.goto(url);
+  await expect(
+    page.getByRole('button', { name: 'Следующая страница' }),
+  ).toBeEnabled();
+  await expect(page.locator('.txt-flow')).toContainText('Вымышленная книга');
+  expect(
+    await page.evaluate(
+      async () =>
+        (await (await caches.open('soundreader-shared-books')).keys()).length,
+    ),
+  ).toBe(0);
+});

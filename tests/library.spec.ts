@@ -23,18 +23,23 @@ test('EPUB cover, long press, completed filter, list, search and confirmed remov
     buffer: Buffer.from(zipSync(files)),
   });
   await openPanel(page, 'Оглавление');
-  await page.getByRole('button', { name: 'Закрыть: Оглавление' }).click();
+  await page.getByRole('button', { name: 'Закрыть: Тестовая история' }).click();
   await page.getByRole('button', { name: 'В библиотеку' }).click();
   await expect(page.locator('.book-cover img')).toBeVisible();
-  const card = page.getByRole('button', { name: 'Читать: Тестовая история' });
+  const card = page.getByRole('button', {
+    name: 'Читать: Тестовая история',
+    exact: true,
+  });
   await card.hover();
   await page.mouse.down();
   await page.waitForTimeout(650);
   await page.mouse.up();
   await expect(page.getByRole('dialog', { name: 'О книге' })).toBeVisible();
   await page.getByRole('button', { name: 'Отметить прочитанной' }).click();
-  await page.getByRole('button', { name: 'Прочитано', exact: true }).click();
+  await page.getByLabel('Разделы библиотеки', { exact: true }).click();
+  await page.getByRole('button', { name: /Прочитано 1/ }).click();
   await expect(card).toBeVisible();
+  await page.getByRole('button', { name: 'Показать сеткой' }).click();
   await page.getByRole('button', { name: 'Показать списком' }).click();
   await expect(page.locator('.books')).toHaveClass(/books-list/);
   await page.getByRole('button', { name: 'Поиск книг' }).click();
@@ -44,12 +49,12 @@ test('EPUB cover, long press, completed filter, list, search and confirmed remov
   await page
     .getByRole('button', { name: 'Меню книги: Тестовая история' })
     .click();
-  await page.getByRole('button', { name: 'Удалить…' }).click();
+  await page.getByRole('button', { name: 'Удалить книгу' }).click();
   await page.getByRole('button', { name: 'Оставить книгу' }).click();
   await expect(
-    page.getByRole('button', { name: 'Удалить книгу', exact: true }),
+    page.getByRole('button', { name: 'Оставить книгу' }),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: 'Удалить…' }).click();
+  await page.getByRole('button', { name: 'Удалить книгу' }).click();
   await page
     .getByRole('button', { name: 'Удалить книгу', exact: true })
     .click();

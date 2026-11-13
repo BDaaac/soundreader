@@ -93,7 +93,9 @@ test('cold start Back returns home, backdrop dismisses, in-app home consumes rea
   await expect(
     fresh.getByRole('heading', { name: 'Библиотека' }),
   ).toBeVisible();
-  await fresh.getByRole('button', { name: 'Читать: cold' }).click();
+  await fresh
+    .getByRole('button', { name: 'Читать: cold', exact: true })
+    .click();
   await openPanel(fresh, 'Оформление');
   const rect = await fresh
     .getByRole('dialog', { name: 'Оформление' })
@@ -128,17 +130,18 @@ test('slider previews until release, last page completes book, sorting exposes s
   await page.getByRole('button', { name: 'Закрыть: Оформление' }).click();
   const slider = page.getByRole('slider', { name: 'Положение в книге' });
   const before = await page.getByTestId('position').textContent();
-  for (const value of ['2', '5', '9']) await slider.fill(value);
+  for (const value of ['0.2', '0.5', '1']) await slider.fill(value);
   await expect(page.getByTestId('position')).toHaveText(before!);
-  await expect(page.locator('.progress-caption')).toContainText('Глава 10');
+  await expect(page.locator('.seek-preview')).toContainText('Глава 10');
   await slider.dispatchEvent('pointerup');
   await expect(page.getByTestId('position')).toContainText('Раздел 10');
-  await page.getByRole('button', { name: 'В библиотеку', exact: true }).click();
-  await page.getByRole('button', { name: 'Прочитано', exact: true }).click();
-  await expect(page.getByText('100% прочитано')).toBeVisible();
+  await openPanel(page, 'В библиотеку');
+  await page.getByLabel('Разделы библиотеки', { exact: true }).click();
+  await page.getByRole('button', { name: /Прочитано 1/ }).click();
+  await expect(page.locator('.book-caption')).toContainText('100%');
   await page.getByRole('button', { name: 'Сортировка книг' }).click();
   await expect(
-    page.getByRole('button', { name: '✓ Сначала новые' }),
+    page.getByRole('button', { name: '✓ Последние открытые' }),
   ).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'По названию', exact: true }).click();
   await page.getByRole('button', { name: 'Сортировка книг' }).click();

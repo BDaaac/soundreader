@@ -1,6 +1,5 @@
-import { AnalysisImport } from './AnalysisImport';
 import { musicLabel } from './musicLabels';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../storage/repository';
 import type { Chapter, Position } from '../core/model';
@@ -12,8 +11,8 @@ import {
   type AnalysisSettings,
 } from '../analysis/queue';
 import { neutralAnalysis, type Analysis } from '../analysis/schema';
-import { SchedulerPreview } from './SchedulerPreview';
 import { MusicPlayer } from './MusicPlayer';
+import { music } from '../music/controller';
 const moods: Record<string, string> = {
   serene: 'Спокойствие',
   melancholic: 'Меланхолия',
@@ -34,42 +33,24 @@ const moods: Record<string, string> = {
 export function ScenePanel({
   chapters,
   position,
+  settingsLink,
 }: {
   chapters: Chapter[];
   position?: Position;
+  settingsLink: (section?: string) => void;
 }) {
   const settings = useLiveQuery(
     async () =>
       ((await db.settings.get('analysis'))?.value as AnalysisSettings) ??
       defaultAnalysisSettings,
   );
-  const status = useLiveQuery(async () =>
-    String((await db.settings.get('analysisStatus'))?.value ?? ''),
-  );
+  const sound = useSyncExternalStore(music.subscribe, music.getSnapshot);
   const chapter = chapters[position?.chapter ?? 0];
   const model = analysisModel(settings ?? defaultAnalysisSettings);
   const cached = useLiveQuery(
     () =>
       chapter ? db.analyses.get(cacheKey(chapter.hash, model)) : undefined,
     [chapter?.hash, model],
-  );
-  const job = useLiveQuery(
-    () => (chapter ? db.queue.get(cacheKey(chapter.hash, model)) : undefined),
-    [chapter?.hash, model],
-  );
-  const pending = useLiveQuery(
-    () =>
-      db.queue
-        .where('status')
-        .equals('pending')
-        .filter(
-          (j) =>
-            j.bookId === chapter?.bookId &&
-            j.model === model &&
-            j.priority < 100000,
-        )
-        .count(),
-    [chapter?.bookId, model],
   );
   useEffect(() => {
     if (chapters.length)
@@ -90,10 +71,50 @@ export function ScenePanel({
         (position?.paragraph ?? 0) >= s.start_paragraph &&
         (position?.paragraph ?? 0) <= s.end_paragraph,
     ) ?? shown.scenes[0];
+  // Album mode keeps one layout across chapters so the player never remounts (and pauses).
+  if (sound.mapped)
+    return (
+      <aside className="scene-panel">
+        <MusicPlayer
+          sceneIndex={0}
+          chapters={chapters}
+          position={position}
+          scene={scene}
+          model={model}
+        />
+        <button className="settings-row" onClick={() => settingsLink('music')}>
+          Настройки музыки
+        </button>
+      </aside>
+    );
+  if (!analysis)
+    return (
+      <aside className="scene-panel">
+        <div className="scene-empty">
+          <h3>Сцена ещё не проанализирована</h3>
+          <p>
+            Анализ определяет настроение, напряжение и подходящее музыкальное
+            сопровождение.
+          </p>
+          <button className="primary" onClick={() => settingsLink('analysis')}>
+            Настроить анализ
+          </button>
+        </div>
+        <MusicPlayer
+          sceneIndex={0}
+          chapters={chapters}
+          position={position}
+          scene={scene}
+          model={model}
+        />
+        <button className="settings-row" onClick={() => settingsLink('music')}>
+          Настройки музыки и анализа
+        </button>
+      </aside>
+    );
   return (
     <aside className="scene-panel">
       <div className="scene-heading">
-        <h2>Сцена</h2>
         <span>
           {cached?.source === 'gemini'
             ? 'Gemini'
@@ -102,16 +123,6 @@ export function ScenePanel({
               : 'Ожидает анализа'}
         </span>
       </div>
-      {job?.status === 'blocked' && (
-        <p role="alert">
-          {job.failure ??
-            'Анализ раздела остановлен. Нажмите «Проанализировать заново».'}
-        </p>
-      )}
-      <AnalysisImport bookId={chapter.bookId} />
-      <button onClick={() => void queue.reanalyze(chapter, model)}>
-        Проанализировать заново
-      </button>
       <h3 className="mood" data-testid="scene-mood">
         {moods[scene.affect.primary_mood]}
       </h3>
@@ -138,52 +149,45 @@ export function ScenePanel({
         <br />
         {scene.musical_direction.target_bpm_range.join('–')} уд/мин · без вокала
       </p>
-      <details>
-        <summary>Все рекомендации модели</summary>
-        <pre className="scene-json">
-          {JSON.stringify(scene.musical_direction, null, 2)}
-        </pre>
-      </details>
-      <h3>Карта главы</h3>
-      <div
-        className="soundtrack-map"
-        role="img"
-        aria-label={shown.scenes
-          .map(
-            (s) =>
-              `${moods[s.affect.primary_mood]}: ${Math.round(s.affect.tension * 100)}%`,
-          )
-          .join('; ')}
-      >
-        {shown.scenes.map((s) => (
+
+      {shown.scenes.length >= 2 && (
+        <>
+          <h3>Карта главы</h3>
           <div
-            className={s.scene_id === scene.scene_id ? 'active' : ''}
-            key={s.scene_id}
-            style={{ flex: s.end_paragraph - s.start_paragraph + 1 }}
-            title={`${moods[s.affect.primary_mood]} · ${Math.round(s.affect.tension * 100)}%`}
+            className="soundtrack-map"
+            role="img"
+            aria-label={shown.scenes
+              .map(
+                (s) =>
+                  `${moods[s.affect.primary_mood]}: ${Math.round(s.affect.tension * 100)}%`,
+              )
+              .join('; ')}
           >
-            <span
-              style={{ height: `${Math.max(8, s.affect.tension * 100)}%` }}
-            />
+            {shown.scenes.map((s) => (
+              <div
+                className={s.scene_id === scene.scene_id ? 'active' : ''}
+                key={s.scene_id}
+                style={{ flex: s.end_paragraph - s.start_paragraph + 1 }}
+                title={`${moods[s.affect.primary_mood]} · ${Math.round(s.affect.tension * 100)}%`}
+              >
+                <span
+                  style={{ height: `${Math.max(8, s.affect.tension * 100)}%` }}
+                />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <ol className="scene-list">
-        {shown.scenes.map((s) => (
-          <li key={s.scene_id}>
-            {moods[s.affect.primary_mood]}{' '}
-            <span>
-              ¶ {s.start_paragraph + 1}–{s.end_paragraph + 1}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="queue-status" role="status">
-        {settings?.enabled
-          ? status || 'Ожидание очереди'
-          : 'Облачный анализ выключен'}
-        {settings?.enabled && pending ? ` В очереди: ${pending}.` : ''}
-      </p>
+          <ol className="scene-list">
+            {shown.scenes.map((s) => (
+              <li key={s.scene_id}>
+                {moods[s.affect.primary_mood]}{' '}
+                <span>
+                  ¶ {s.start_paragraph + 1}–{s.end_paragraph + 1}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
       <MusicPlayer
         sceneIndex={shown.scenes.indexOf(scene)}
         chapters={chapters}
@@ -191,11 +195,9 @@ export function ScenePanel({
         scene={scene}
         model={model}
       />
-      <SchedulerPreview
-        chapter={chapter}
-        position={position}
-        analysis={shown}
-      />
+      <button onClick={() => settingsLink('music')}>
+        Настройки музыки и анализа
+      </button>
     </aside>
   );
 }

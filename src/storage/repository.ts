@@ -1,7 +1,15 @@
 import Dexie, { type Table } from 'dexie';
-import type { Book, Chapter, Position } from '../core/model';
+import type {
+  Annotation,
+  Book,
+  Chapter,
+  Collection,
+  Position,
+} from '../core/model';
 
 export class Database extends Dexie {
+  collections!: Table<Collection, string>;
+  annotations!: Table<Annotation, string>;
   books!: Table<Book, string>;
   chapters!: Table<Chapter, string>;
   positions!: Table<Position, string>;
@@ -53,6 +61,22 @@ export class Database extends Dexie {
       feedback: '++id,bookId',
       queue: 'key,bookId,status,priority,due',
     });
+    this.version(2)
+      .stores({
+        books: 'id,hash,importedAt,deletedAt',
+        collections: 'id,name,*bookIds',
+        annotations: 'id,bookId,[bookId+kind],[bookId+chapter]',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('books')
+          .toCollection()
+          .modify((book: Book) => {
+            book.favourite ??= false;
+            book.planned ??= false;
+            book.readingSeconds ??= 0;
+          });
+      });
   }
 }
 export const db = new Database();
@@ -79,7 +103,10 @@ export const repository = {
   async removeBytes(id: string) {
     const root = await navigator.storage.getDirectory();
     const dir = await root.getDirectoryHandle('books', { create: true });
-    await dir.removeEntry(id).catch(() => {});
+    await dir.removeEntry(id).catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === 'NotFoundError'))
+        throw error;
+    });
   },
   async import(book: Book, chapters: Chapter[], file: File) {
     await this.writeBytes(book.id, file);

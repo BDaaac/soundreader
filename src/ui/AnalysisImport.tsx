@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { importAnalysisArchive } from '../analysis/importArchive';
-export function AnalysisImport({ bookId }: { bookId: string }) {
+export function AnalysisImport({
+  bookId,
+  onImported,
+}: {
+  bookId: string;
+  onImported?: () => void;
+}) {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   return (
@@ -26,6 +32,7 @@ export function AnalysisImport({ bookId }: { bookId: string }) {
               setStatus(
                 'Импортировано ' + count + ' разделов. Автоанализ выключен.',
               );
+              onImported?.();
             } catch (err) {
               setStatus(
                 err instanceof Error

@@ -13,15 +13,22 @@ export interface ReadingPreferences {
   family: 'PT Serif' | 'Literata' | 'Golos Text';
   align: 'left' | 'justify';
   wake: boolean;
+  mode: 'pages' | 'scroll';
+  weight: number;
+  hyphenate: boolean;
+  spread?: boolean;
 }
 export const readingDefaults: ReadingPreferences = {
   font: 20,
-  theme: 'light',
-  lineHeight: 1.7,
-  margin: 24,
+  theme: 'sepia',
+  lineHeight: 1.2,
+  margin: 16,
   family: 'PT Serif',
-  align: 'left',
+  align: 'justify',
   wake: false,
+  mode: 'pages',
+  weight: 400,
+  hyphenate: true,
 };
 export const themeColors = {
   light: '#f8f9fc',

@@ -1,5 +1,11 @@
 import { readingDefaults } from '../ui/preferences';
-import type { Book, Chapter, Position } from '../core/model';
+import type { Annotation, Book, Chapter, Position } from '../core/model';
+import {
+  bindSelection,
+  highlightQuotes,
+  speechHighlight,
+  offsetRange,
+} from './annotations';
 import type { ReaderView, Theme } from './ReaderView';
 const colors: Record<Theme, [string, string]> = {
   light: ['#f8f9fc', '#202839'],
@@ -9,6 +15,58 @@ const colors: Record<Theme, [string, string]> = {
 };
 /** A small CSS-column paginator. Text is inserted as textContent, never HTML. */
 export class TextReader implements ReaderView {
+  clearSelection() {
+    document.getSelection()?.removeAllRanges();
+  }
+  private speechOffset = 0;
+  speakHighlight(text: string, _chapter: number, reset = false, paragraph = 0) {
+    if (!this.flow) return;
+    if (reset)
+      this.speechOffset = this.chapters[this.chapter].paragraphs
+        .slice(0, paragraph)
+        .reduce((sum, p) => sum + p.length, 0);
+    const result = speechHighlight(this.flow, text, this.speechOffset);
+    this.speechOffset = result.end;
+    if (text && result.range) {
+      const rect = result.range.getBoundingClientRect();
+      const base = this.flow.getBoundingClientRect();
+      this.show(
+        Math.floor(
+          Math.max(
+            0,
+            this.prefs.mode === 'scroll'
+              ? rect.top - base.top
+              : rect.left - base.left,
+          ) / this.stride,
+        ),
+      );
+    }
+  }
+  private annotations: Annotation[] = [];
+  private unbindSelection?: () => void;
+  setAnnotations(annotations: Annotation[]) {
+    this.annotations = annotations;
+    if (this.flow) highlightQuotes(this.flow, annotations, this.chapter);
+  }
+  async jumpTo(annotation: Annotation) {
+    this.chapter = annotation.chapter;
+    if (annotation.position) {
+      this.paragraph = annotation.position.paragraph;
+      this.offset = annotation.position.offset ?? 0;
+    } else {
+      let offset = annotation.start;
+      this.paragraph = 0;
+      for (const [i, text] of this.chapters[
+        this.chapter
+      ].paragraphs.entries()) {
+        this.paragraph = i;
+        if (offset <= text.length) break;
+        offset -= text.length;
+      }
+      this.offset = offset;
+    }
+    this.layout();
+  }
   private jumping = false;
   private prefs = readingDefaults;
   private host?: HTMLElement;
@@ -61,6 +119,10 @@ export class TextReader implements ReaderView {
     viewport.className = 'txt-viewport';
     const flow = document.createElement('article');
     flow.className = 'txt-flow';
+    flow.lang = 'ru';
+    flow.style.fontWeight = String(this.prefs.weight);
+    flow.style.hyphens =
+      this.prefs.hyphenate && this.prefs.align === 'justify' ? 'auto' : 'none';
     const [bg, fg] = colors[this.theme];
     viewport.style.background = bg;
     viewport.style.color = fg;
@@ -79,8 +141,15 @@ export class TextReader implements ReaderView {
       columnGap: '40px',
       columnFill: 'auto',
     });
+    if (this.prefs.mode === 'scroll') {
+      Object.assign(flow.style, { height: 'auto', columnWidth: 'auto' });
+      viewport.style.overflowY = 'auto';
+      viewport.style.height = '100%';
+    }
     for (const text of this.chapters[this.chapter].paragraphs) {
       const p = document.createElement('p');
+      p.style.marginBlock = '0';
+      p.style.textIndent = '1em';
       p.textContent = text;
       flow.append(p);
     }
@@ -88,6 +157,21 @@ export class TextReader implements ReaderView {
     this.host.replaceChildren(viewport);
     this.flow = flow;
     this.viewport = viewport;
+    this.unbindSelection?.();
+    this.unbindSelection = bindSelection(flow, this.host, this.chapter);
+    highlightQuotes(flow, this.annotations, this.chapter);
+    if (this.prefs.mode === 'scroll') {
+      this.stride = height;
+      this.pages = Math.max(1, Math.ceil(flow.scrollHeight / height));
+      const target =
+        (flow.children[this.paragraph] as HTMLElement | undefined)?.offsetTop ??
+        0;
+      this.show(lastPage ? this.pages - 1 : Math.floor(target / height), true);
+      viewport.addEventListener('scroll', () => {
+        this.show(Math.floor(viewport.scrollTop / height), false, true);
+      });
+      return;
+    }
     this.pages = Math.max(1, Math.ceil((flow.scrollWidth + 40) / this.stride));
     let target = 0;
     const node = flow.children[this.paragraph]?.firstChild;
@@ -111,10 +195,14 @@ export class TextReader implements ReaderView {
     }
     this.show(lastPage ? this.pages - 1 : target, !lastPage);
   }
-  private show(page: number, preserveAnchor = false) {
+  private show(page: number, preserveAnchor = false, fromScroll = false) {
     if (!this.flow || !this.viewport || !this.book) return;
     this.page = Math.max(0, Math.min(page, this.pages - 1));
-    this.flow.style.transform = `translateX(${-this.page * this.stride}px)`;
+    const scrolling = this.prefs.mode === 'scroll';
+    if (scrolling) {
+      if (!fromScroll) this.viewport.scrollTop = this.page * this.stride;
+    } else
+      this.flow.style.transform = `translateX(${-this.page * this.stride}px)`;
     const left = this.viewport.getBoundingClientRect().left + this.prefs.margin;
     let paragraph = 0,
       offset = 0;
@@ -124,8 +212,11 @@ export class TextReader implements ReaderView {
       const range = document.createRange();
       range.selectNodeContents(p);
       if (
-        !Array.from(range.getClientRects()).some(
-          (r) => r.right > left && r.left < left + this.stride - 40,
+        !Array.from(range.getClientRects()).some((r) =>
+          scrolling
+            ? r.bottom >
+              this.viewport!.getBoundingClientRect().top + this.prefs.margin
+            : r.right > left && r.left < left + this.stride - 40,
         )
       )
         continue;
@@ -136,7 +227,13 @@ export class TextReader implements ReaderView {
         const mid = Math.floor((low + high) / 2);
         range.setStart(node, mid);
         range.setEnd(node, Math.min(mid + 1, node.textContent?.length ?? 0));
-        if (range.getBoundingClientRect().right > left) high = mid;
+        if (
+          scrolling
+            ? range.getBoundingClientRect().bottom >
+              this.viewport.getBoundingClientRect().top + this.prefs.margin
+            : range.getBoundingClientRect().right > left
+        )
+          high = mid;
         else low = mid + 1;
       }
       offset = low;
@@ -148,12 +245,40 @@ export class TextReader implements ReaderView {
     }
     this.paragraph = paragraph;
     this.offset = offset;
+    const visibleStart =
+      this.chapters[this.chapter].paragraphs
+        .slice(0, paragraph)
+        .reduce((n, p) => n + p.length, 0) + offset;
+    let low = visibleStart,
+      high = this.flow.textContent?.length ?? visibleStart;
+    const viewportRect = this.viewport.getBoundingClientRect();
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const rect = offsetRange(
+        this.flow,
+        mid,
+        mid + 1,
+      )?.getBoundingClientRect();
+      const beyond =
+        rect &&
+        (scrolling
+          ? rect.top >= viewportRect.bottom - this.prefs.margin
+          : rect.left >= left + this.stride - 40);
+      if (beyond) high = mid;
+      else low = mid + 1;
+    }
     this.callback?.({
       bookId: this.book.id,
       chapter: this.chapter,
       paragraph,
       navigation: this.jumping,
       offset,
+      visibleStart,
+      visibleEnd: Math.max(visibleStart + 1, low),
+      snippet: this.chapters[this.chapter].paragraphs[paragraph]?.slice(
+        offset,
+        offset + 120,
+      ),
       page: this.page,
       pages: this.pages,
       fraction: (this.chapter + this.page / this.pages) / this.chapters.length,
@@ -187,6 +312,15 @@ export class TextReader implements ReaderView {
     this.layout();
     this.jumping = false;
   }
+  async goToFraction(fraction: number) {
+    const target =
+      Math.min(0.999999, Math.max(0, fraction)) * this.chapters.length;
+    await this.goTo(Math.floor(target));
+    this.show(Math.floor((target % 1) * this.pages));
+  }
+  chapterFractions() {
+    return this.chapters.map((_, i) => i / this.chapters.length);
+  }
   style(fontSize: number, theme: Theme, prefs = readingDefaults) {
     if (
       this.font === fontSize &&
@@ -200,6 +334,7 @@ export class TextReader implements ReaderView {
     this.layout();
   }
   destroy() {
+    this.unbindSelection?.();
     this.observer?.disconnect();
     cancelAnimationFrame(this.frame);
     this.host?.replaceChildren();

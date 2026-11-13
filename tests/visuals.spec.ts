@@ -1,3 +1,4 @@
+import { settingsSection } from './mobile-helpers';
 import { mobileMusicFixture } from './music-fixture';
 import { test, expect, devices } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -69,18 +70,28 @@ for (const [device, viewport] of Object.entries({
       await shot('chrome');
       await openPanel(page, 'Оглавление');
       await shot('contents');
-      await page.getByRole('button', { name: 'Закрыть: Оглавление' }).click();
+      await page
+        .getByRole('button', { name: 'Закрыть: Тестовая история' })
+        .click();
       await openPanel(page, 'Сцена / Музыка');
       await shot('scene');
       await page
         .getByRole('heading', { name: 'Звучание книги' })
         .scrollIntoViewIfNeeded();
       await shot('music');
+      await page
+        .getByRole('button', { name: 'Настройки музыки и анализа' })
+        .click();
       await page.getByLabel('Импортировать ZIP').setInputFiles({
         name: 'fixture.zip',
         mimeType: 'application/zip',
         buffer: mobileMusicFixture().zip,
       });
+      await expect(
+        page.getByText('Библиотека сохранена на устройстве.'),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Закрыть настройки' }).click();
+      await openPanel(page, 'Сцена / Музыка');
       await expect(
         page.getByRole('button', { name: 'Включить звук' }),
       ).toBeEnabled();
@@ -90,9 +101,15 @@ for (const [device, viewport] of Object.entries({
       );
       await page.getByTestId('playing-track').scrollIntoViewIfNeeded();
       await shot('music-playing');
+      await page
+        .getByRole('button', { name: 'Настройки музыки и анализа' })
+        .click();
+      await settingsSection(page, 'Анализ сцен');
       await page.getByRole('button', { name: 'Аналитика и палитра' }).click();
       await shot('analytics');
       await page.getByRole('button', { name: 'Закрыть аналитику' }).click();
+      await page.getByRole('button', { name: 'Закрыть настройки' }).click();
+      await openPanel(page, 'Сцена / Музыка');
       await page
         .getByRole('button', { name: 'Закрыть: Сцена и музыка' })
         .click();
@@ -112,13 +129,14 @@ for (const [device, viewport] of Object.entries({
       await page.getByRole('button', { name: 'Закрыть настройки' }).click();
       await page.getByRole('button', { name: 'В библиотеку' }).click();
       await shot('library');
+      await page.getByRole('button', { name: 'Показать сеткой' }).click();
       await page.getByRole('button', { name: 'Показать списком' }).click();
       await shot('list');
       await page
         .getByRole('button', { name: 'Меню книги: Тестовая история' })
         .click();
       await shot('book-menu');
-      await page.getByRole('button', { name: 'Удалить…' }).click();
+      await page.getByRole('button', { name: 'Удалить книгу' }).click();
       await shot('delete-confirmation');
     });
   }
