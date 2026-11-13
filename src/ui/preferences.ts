@@ -17,6 +17,9 @@ export interface ReadingPreferences {
   weight: number;
   hyphenate: boolean;
   spread?: boolean;
+  volumeKeys?: boolean;
+  invertVolumeKeys?: boolean;
+  letterSpacing?: number;
 }
 export const readingDefaults: ReadingPreferences = {
   font: 20,
@@ -29,6 +32,10 @@ export const readingDefaults: ReadingPreferences = {
   mode: 'pages',
   weight: 400,
   hyphenate: true,
+  spread: false,
+  volumeKeys: true,
+  invertVolumeKeys: false,
+  letterSpacing: 0,
 };
 export const themeColors = {
   light: '#f8f9fc',

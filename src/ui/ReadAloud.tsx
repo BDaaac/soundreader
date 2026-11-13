@@ -20,6 +20,7 @@ export function ReadAloud({
   reopen,
   chrome,
   onStart,
+  onActiveChange,
 }: {
   chapters: Chapter[];
   position?: Position;
@@ -29,11 +30,15 @@ export function ReadAloud({
   reopen: () => void;
   chrome: boolean;
   onStart: () => void;
+  onActiveChange?: (active: boolean) => void;
 }) {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voice, setVoice] = useState('');
   const [rate, setRate] = useState(1);
   const [state, setState] = useState<'idle' | 'playing' | 'paused'>('idle');
+  useEffect(() => {
+    onActiveChange?.(state !== 'idle');
+  }, [state, onActiveChange]);
   const [message, setMessage] = useState('');
   const [picker, setPicker] = useState(false);
   const run = useRef(0);
