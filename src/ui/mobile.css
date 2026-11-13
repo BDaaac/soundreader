@@ -2126,8 +2126,11 @@ button:disabled {
 .quick-settings .theme-options .swatch > span {
   display: none;
 }
-.quick-settings .setting-margin {
-  display: none;
+.line-height-presets {
+  margin-top: 6px;
+}
+.quick-settings .reading-settings > .setting-margin {
+  order: 7;
 }
 .quick-settings .reading-settings {
   display: flex;

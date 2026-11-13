@@ -81,5 +81,6 @@ export default defineConfig({
       },
     }),
   ],
+  server: { fs: { allow: ['..'] } },
   test: { include: ['src/**/*.test.ts'], environment: 'node' },
 });

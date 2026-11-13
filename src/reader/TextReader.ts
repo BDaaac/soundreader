@@ -7,6 +7,7 @@ import {
   offsetRange,
 } from './annotations';
 import type { ReaderView, Theme } from './ReaderView';
+import { fontStack, isSceneBreakText } from './typography';
 const colors: Record<Theme, [string, string]> = {
   light: ['#f8f9fc', '#202839'],
   dark: ['#192131', '#e5e9f2'],
@@ -80,6 +81,9 @@ export class TextReader implements ReaderView {
   private page = 0;
   private pages = 1;
   private stride = 0;
+  private colGap = 40;
+  private padX = 16;
+  private padY = 16;
   private font = 20;
   private theme: Theme = 'light';
   private callback?: (p: Position) => void;
@@ -127,18 +131,30 @@ export class TextReader implements ReaderView {
     viewport.style.background = bg;
     viewport.style.color = fg;
     flow.style.fontSize = `${this.font}px`;
-    flow.style.fontFamily = `"${this.prefs.family}", serif`;
+    flow.style.fontFamily = fontStack(this.prefs.family);
     flow.style.lineHeight = String(this.prefs.lineHeight);
     flow.style.textAlign = this.prefs.align;
-    viewport.style.padding = `${this.prefs.margin}px`;
-    const width = Math.max(120, this.host.clientWidth - this.prefs.margin * 2),
-      height = Math.max(120, this.host.clientHeight - this.prefs.margin * 2);
-    this.stride = width + 40;
+    flow.style.textRendering = 'optimizeLegibility';
+    flow.style.fontKerning = 'normal';
+    flow.style.fontVariantLigatures = 'common-ligatures contextual';
+    if (this.prefs.letterSpacing) {
+      flow.style.letterSpacing = `${this.prefs.letterSpacing.toFixed(3)}em`;
+    }
+    this.padX = Math.max(8, this.prefs.margin);
+    this.padY = Math.max(10, this.prefs.margin);
+    this.colGap = Math.max(40, this.padX * 2);
+    viewport.style.padding = `${this.padY}px ${this.padX}px`;
+    const width = Math.max(120, this.host.clientWidth - this.padX * 2),
+      height = Math.max(120, this.host.clientHeight - this.padY * 2);
+    const columns = this.prefs.spread && width >= 520 ? 2 : 1;
+    const colWidth =
+      columns === 2 ? Math.floor((width - this.colGap) / 2) : width;
+    this.stride = width + this.colGap;
     Object.assign(flow.style, {
       width: `${width}px`,
       height: `${height}px`,
-      columnWidth: `${width}px`,
-      columnGap: '40px',
+      columnWidth: `${colWidth}px`,
+      columnGap: `${this.colGap}px`,
       columnFill: 'auto',
     });
     if (this.prefs.mode === 'scroll') {
@@ -146,10 +162,34 @@ export class TextReader implements ReaderView {
       viewport.style.overflowY = 'auto';
       viewport.style.height = '100%';
     }
-    for (const text of this.chapters[this.chapter].paragraphs) {
+    const currentChapter = this.chapters[this.chapter];
+    for (const [idx, text] of currentChapter.paragraphs.entries()) {
       const p = document.createElement('p');
       p.style.marginBlock = '0';
-      p.style.textIndent = '1em';
+      p.style.widows = '2';
+      p.style.orphans = '2';
+      if (idx === 0 && text === currentChapter.title) {
+        p.className = 'chapter-heading';
+        p.style.textIndent = '0';
+        p.style.textAlign = 'center';
+        p.style.fontWeight = '700';
+        p.style.fontSize = '1.26em';
+        p.style.lineHeight = '1.25';
+        p.style.margin = '0.85em 0 0.45em';
+        p.style.hyphens = 'none';
+      } else if (isSceneBreakText(text)) {
+        p.className = 'scene-break';
+        p.style.textIndent = '0';
+        p.style.textAlign = 'center';
+        p.style.margin = '0.85em 0';
+        p.style.letterSpacing = '0.25em';
+        p.style.hyphens = 'none';
+      } else {
+        const prevClass = flow.lastElementChild?.className ?? '';
+        const unindented =
+          prevClass === 'chapter-heading' || prevClass === 'scene-break';
+        p.style.textIndent = unindented ? '0' : '1.25em';
+      }
       p.textContent = text;
       flow.append(p);
     }
@@ -172,7 +212,10 @@ export class TextReader implements ReaderView {
       });
       return;
     }
-    this.pages = Math.max(1, Math.ceil((flow.scrollWidth + 40) / this.stride));
+    this.pages = Math.max(
+      1,
+      Math.ceil((flow.scrollWidth + this.colGap) / this.stride),
+    );
     let target = 0;
     const node = flow.children[this.paragraph]?.firstChild;
     if (node) {
@@ -203,7 +246,7 @@ export class TextReader implements ReaderView {
       if (!fromScroll) this.viewport.scrollTop = this.page * this.stride;
     } else
       this.flow.style.transform = `translateX(${-this.page * this.stride}px)`;
-    const left = this.viewport.getBoundingClientRect().left + this.prefs.margin;
+    const left = this.viewport.getBoundingClientRect().left + this.padX;
     let paragraph = 0,
       offset = 0;
     for (const [i, p] of Array.from(this.flow.children).entries()) {
@@ -214,9 +257,8 @@ export class TextReader implements ReaderView {
       if (
         !Array.from(range.getClientRects()).some((r) =>
           scrolling
-            ? r.bottom >
-              this.viewport!.getBoundingClientRect().top + this.prefs.margin
-            : r.right > left && r.left < left + this.stride - 40,
+            ? r.bottom > this.viewport!.getBoundingClientRect().top + this.padY
+            : r.right > left && r.left < left + this.stride - this.colGap,
         )
       )
         continue;
@@ -230,7 +272,7 @@ export class TextReader implements ReaderView {
         if (
           scrolling
             ? range.getBoundingClientRect().bottom >
-              this.viewport.getBoundingClientRect().top + this.prefs.margin
+              this.viewport.getBoundingClientRect().top + this.padY
             : range.getBoundingClientRect().right > left
         )
           high = mid;
@@ -262,8 +304,8 @@ export class TextReader implements ReaderView {
       const beyond =
         rect &&
         (scrolling
-          ? rect.top >= viewportRect.bottom - this.prefs.margin
-          : rect.left >= left + this.stride - 40);
+          ? rect.top >= viewportRect.bottom - this.padY
+          : rect.left >= left + this.stride - this.colGap);
       if (beyond) high = mid;
       else low = mid + 1;
     }
