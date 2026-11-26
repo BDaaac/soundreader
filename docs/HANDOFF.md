@@ -97,7 +97,7 @@ Known limits: PDF deferred after an unsuitable phone-rendering probe; MOBI/AZW3 
 - `48ddebc`: source-grounded reference filtering after live name corruption, safer three-section default, canonical exported `section_<real section>_scene_<index>` IDs with regression coverage, and 5xx timeout-message cooldown protection.
 - All seven checks pass on the implementation: lint, typecheck, **97 unit tests / 15 files**, build, **7/7** development e2e, **1/1** production e2e, format check. Production build retains the existing ~504 kB chunk advisory. Credential scans of tracked files and the built bundle are clean.
 - Prompt design, translator evidence, the 30-request trial and the later batch-quality correction are in [PROMPT_DESIGN.md](PROMPT_DESIGN.md). The source translator project was read-only; its settings/key files were not opened.
-- Output destination: `C:/Users/Димаш/Desktop/it/pet-project/output/passivki/`. No book source paragraphs or credentials are committed. `output/` is ignored in this worktree.
+- Output destination: `output/passivki/`. No book source paragraphs or credentials are committed. `output/` is ignored in this worktree.
 - `e8ebf7b`: explicit editorial-observation input for targeted re-analysis, recorded in the request ledger and covered by transport/provenance tests.
 - **Delivered:** `analysis-001-200.json` (200 sections, 369 scenes), exact-contract `demand.json` (32 allocated tracks), Russian `summary.md`, full `run-log.json`, and detailed `quality-review.json`. All scene IDs are canonical real-section IDs. The archive was independently checked against the parsed EPUB: Zod/enums, exact paragraph coverage, both instrumental markers and recomputed demand all pass. All 12 detected garbled-name cases were re-requested; the final source-word name scan has no candidates (not a proof of semantic identity).
 - **Live cost:** 30/30 prompt-trial requests plus 129/150 main/correction requests = **159 total**; main/correction runtime **48.61 minutes**, including cooldowns and review. Main ledger: 101 HTTP 200, 28 HTTP 503, 1,140,420 input / 303,857 output tokens reported on successes. Mean successful request 8.682 s, median 8.255 s; mixed packet sizes, so these are operational rather than controlled benchmark averages.
@@ -320,7 +320,7 @@ The earlier sections below are historical evidence from the original handoff, no
 
 ---
 
-Date: 2026-11-11. Branch: `mvp`. Worktree: `C:/Users/Димаш/orca/workspaces/pet-project/mvp`. No merge, rebase or push was performed. The coordinator requested a Claude Code review after this handoff.
+Date: 2026-11-11. Branch: `mvp`. Worktree: `<orca-workspaces>/pet-project/mvp`. No merge, rebase or push was performed. The coordinator requested a Claude Code review after this handoff.
 
 ## Start here
 
@@ -369,7 +369,7 @@ Earlier failures were fixed, not skipped: Vite public-module loading, foliate's 
 
 ## Private-book and visual checks
 
-Manually directed local Playwright browser checks used `C:/Users/Димаш/Downloads/Passivki.epub`; these are not committed CI tests. The scripts live only in ignored `.local/`. No book bytes, paragraphs, screenshots of the private book, or extracted text were committed. Only counts and locator coordinates were printed.
+Manually directed local Playwright browser checks used `a local copy of Passivki.epub`; these are not committed CI tests. The scripts live only in ignored `.local/`. No book bytes, paragraphs, screenshots of the private book, or extracted text were committed. Only counts and locator coordinates were printed.
 
 - Source EPUB spine: **2061 items**; NCX: **2061 entries**.
 - App imported **2061 sections**; **2061 displayed titles matched source NCX labels**.

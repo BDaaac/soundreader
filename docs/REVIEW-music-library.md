@@ -304,7 +304,7 @@ All text is set via `textContent`, so there is no XSS from titles.
 
 - Re-ingest is idempotent: 0 added, 48 duplicates. Per-track commits allow resume.
   `process` cache hits verify the output hash, and `process` refuses a source whose hash changed.
-- Cyrillic paths work end to end: `C:/Users/Димаш/...`, a `Кириллица папка` folder, and `Тихое начало — тест.mp3`
+- Cyrillic paths work end to end: `C:/Users/Пользователь/...`, a `Кириллица папка` folder, and `Тихое начало — тест.mp3`
   (ingest, tag, process, export, preview). Unicode problems appear only in CLI stdout (m3).
 - No audio, keys, embeddings, DBs or absolute user paths in `main..HEAD`. The largest blob is `uv.lock`.
   `reports/*.json` contain no user paths.
